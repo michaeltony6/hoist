@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Hoist analysis</title>
+<script src="../site/match.js"></script>
+<script>
+/* Compares every flag with every other at 60x40 (both stretched, as in the game).
+   like: each flag's four most similar flags; twins: pairs that are the same flag. */
+async function analyse() {
+  const P = await (await fetch('../site/places.json')).json();
+  const G = {};
+  for (const p of P) G[p.c] = await HoistMatch.grid(await (await fetch('../site/f/' + p.c + '.svg')).text(), 60, 40);
+  const like = {}, twins = [];
+  for (const a of P) {
+    const row = [];
+    for (const b of P) {
+      if (a === b) continue;
+      const pct = HoistMatch.compare(G[a.c], G[b.c]).pct;
+      row.push([b.c, Math.round(pct * 100)]);
+      const ra = a.h / a.w, rb = b.h / b.w;
+      if (a.c < b.c && pct > 0.98 && Math.abs(ra - rb) < 0.02 * ra) {
+        const strict = HoistMatch.compare(G[a.c], G[b.c], 3).pct;
+        twins.push([a.c, b.c, Math.round(pct * 1000) / 10, Math.round(strict * 1000) / 10]);
+      }
+    }
+    row.sort((x, y) => y[1] - x[1]);
+    like[a.c] = row.slice(0, 4);
+  }
+  const probe = [['td', 'ro'], ['id', 'mc'], ['id', 'pl'], ['ie', 'ci'], ['nl', 'lu'], ['au', 'nz'], ['no', 'is'], ['qa', 'bh'], ['us', 'lr'], ['fr', 'ru'], ['sn', 'ml'], ['ve', 'co'], ['ec', 'co']]
+    .map(([a, b]) => [a, b, Math.round(HoistMatch.compare(G[a], G[b]).pct * 100)]);
+  return { like, twins, probe };
+}
+</script>

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hoist: name the hidden flag</title>
+<meta name="description" content="A daily flag game. Guess any flag, and every part it shares with the hidden one is colored in. 255 real flags, free play, past days and a flag atlas.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="canonical" href="https://michaeltony6.github.io/hoist/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Hoist">
+<meta property="og:title" content="Hoist: name the hidden flag">
+<meta property="og:description" content="Guess any flag, and every part it shares with the hidden one is colored in. A new flag every day.">
+<meta property="og:url" content="https://michaeltony6.github.io/hoist/">
+<meta property="og:image" content="https://michaeltony6.github.io/hoist/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A half-colored flag on a mast above a blue harbor, beside the name Hoist">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1f4fbf" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d2155" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600;700&family=Saira+Stencil+One&display=swap">
+<link rel="stylesheet" href="style.css?v=e9c9de21">
+<script defer src="match.js?v=e9c9de21"></script>
+<script defer src="scene.js?v=e9c9de21"></script>
+<script defer src="game.js?v=e9c9de21"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#daily" aria-label="Hoist, today’s flag">
+    <span class="code" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M0 0h12v24H0z" fill="#fff"/><path d="M12 0h12v24H12z" fill="#d4252d"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M0 0H24V24Z" fill="#d4252d"/><path d="M0 0V24H24Z" fill="#ffc21a"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="#ffc21a"/><circle cx="12" cy="12" r="6.5" fill="#14171e"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M0 0h24v24H0z" fill="#fff"/><path d="M7 7h10v10H7z" fill="#1f4fbf"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M0 0h8v24H0z" fill="#d4252d"/><path d="M8 0h8v24H8z" fill="#fff"/><path d="M16 0h8v24h-8z" fill="#1f4fbf"/></svg>
+    </span>
+    <span class="word">Hoist</span>
+  </a>
+  <nav class="tabs" aria-label="Modes"><a href="#daily" data-v="daily">Daily</a><a href="#free" data-v="free">Free play</a><a href="#atlas" data-v="atlas">Atlas</a></nav>
+  <button class="ghost" id="statsBtn" type="button" aria-label="Stats"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 11h4v6.5h-4zM8 2.5h4v15H8zM13.5 7h4v10.5h-4z"/></svg><span>Stats</span></button>
+</header>
+<main>
+  <section class="play" id="play">
+    <div class="head">
+      <h1 id="title">Name today’s flag</h1>
+      <p class="sub"><span id="sub">Raising the flag…</span><span class="links" id="links"></span></p>
+      <div class="opts" id="freeOpts" hidden>
+        <div class="seg" role="group" aria-label="Flags to draw from"><button type="button" data-pool="e">Famous</button><button type="button" data-pool="c">Countries</button><button type="button" data-pool="all">Everything</button></div>
+        <select id="region" aria-label="Region"><option value="All">All regions</option><option>Africa</option><option>Americas</option><option>Asia</option><option>Europe</option><option>Oceania</option></select>
+      </div>
+    </div>
+    <div class="stage" id="stage">
+      <div class="scene" id="scene">
+        <svg id="sceneSvg" aria-hidden="true"></svg>
+        <div class="flag" id="flag" role="img" aria-label="Hidden flag"><canvas id="cv"></canvas><canvas id="dye"></canvas><div class="folds"></div></div>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+    </div>
+    <div class="panel" id="panel">
+      <div class="coach" id="coach" aria-live="polite" hidden></div>
+      <form class="ask" id="ask" autocomplete="off">
+        <div class="combo">
+          <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="list" aria-label="Your guess" placeholder="Country or territory" spellcheck="false" autocapitalize="words" autocorrect="off" enterkeyhint="go">
+          <ul id="list" role="listbox" aria-label="Matching flags" hidden></ul>
+        </div>
+        <button class="btn red go" type="submit">Guess</button>
+      </form>
+      <div class="know" id="know"></div>
+      <div class="tools" id="tools">
+        <button class="btn" id="hintBtn" type="button">Hint</button>
+        <button class="btn" id="giveBtn" type="button">Give up</button>
+        <span class="dist-opt" id="distOpt"><label class="check"><input type="checkbox" id="geo"> Distance</label><button class="unit" id="unit" type="button"></button></span>
+      </div>
+      <ul class="hints" id="hints" aria-label="Hints used"></ul>
+      <div id="result" hidden></div>
+      <ol class="guesses" id="guesses" aria-label="Your guesses, newest first"></ol>
+    </div>
+  </section>
+  <section class="atlas band" id="atlasView" hidden>
+    <div class="atop">
+      <h1 id="atitle">Atlas</h1>
+      <div class="afilt">
+        <input class="field" id="aq" type="search" placeholder="Search" aria-label="Search flags">
+        <select id="ar" aria-label="Region"><option value="">All regions</option><option>Africa</option><option>Americas</option><option>Asia</option><option>Europe</option><option>Oceania</option><option>Antarctic</option><option>World</option></select>
+        <select id="ak" aria-label="Kind"><option value="">All kinds</option><option value="c">Countries</option><option value="t">Territories</option><option value="x">Home nations and organizations</option></select>
+        <select id="af" aria-label="Collection"><option value="">Found or not</option><option value="y">Found by you</option><option value="n">Still to find</option></select>
+      </div>
+      <p class="small" id="anote"></p>
+    </div>
+    <div class="agrid" id="agrid"></div>
+  </section>
+  <section class="how band" id="how" aria-labelledby="howh">
+    <h2 id="howh">How Hoist plays</h2>
+    <div><h3>Guess any flag</h3><p>Type a country, territory or home nation. The cloth on the mast already has the hidden flag’s true shape, so the outline is your first clue.</p></div>
+    <div><h3>Matching parts get colored in</h3><p>Wherever your flag has the same color in the same place, the hidden flag shows its real color. Your flag is stretched to the hidden flag’s shape first.</p></div>
+    <div><h3>Read the blanks</h3><p>A part that stays gray tells you something too. Tap it, or point at it, to see which colors are ruled out there. Tap a guess in your list to see only what it matched.</p></div>
+    <div><h3>Follow the arrow</h3><p>Each guess shows how far away the answer is and in which direction. Switch distance off for a harder game played on colors alone.</p></div>
+    <div><h3>What counts as the same color</h3><p>Hoist measures how different two colors look to the eye, on a scale called CIEDE2000. Anything under 18 is a match.</p><div class="sw" id="sw"></div></div>
+    <p class="small wide"><span id="poolNote"></span> <a href="#learn">Play the practice levels</a></p>
+  </section>
+</main>
+<footer>
+  <p>Flag drawings from <a href="https://flagpedia.net">Flagpedia</a>. Country facts adapted from <a href="https://github.com/mledoze/countries">mledoze/countries</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License</a>, and shared under the same license. Where a flag is disputed or unofficial, its atlas page says so.</p>
+  <p>Your progress stays in this browser. <a href="https://github.com/michaeltony6/hoist">Source and data</a></p>
+</footer>
+<dialog id="statsDlg" aria-labelledby="stH"><div class="dh"><h2 id="stH">Your record</h2><button class="x" type="button" data-close aria-label="Close">×</button></div><div id="statsBody"></div></dialog>
+<dialog id="pastDlg" aria-labelledby="paH"><div class="dh"><h2 id="paH">Earlier flags</h2><button class="x" type="button" data-close aria-label="Close">×</button></div><div id="pastBody"></div></dialog>
+<dialog id="infoDlg" aria-label="Flag details"><div class="dh"><h2 id="inH"></h2><button class="x" type="button" data-close aria-label="Close">×</button></div><div id="infoBody"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<p class="sr" id="say" role="status"></p>
+<noscript><p class="band">Hoist needs JavaScript to compare flags. Turn it on and reload the page.</p></noscript>
+</body>
+</html>
