@@ -282,9 +282,9 @@ const scenarios = {
     await type(b, BY[t].n); await ready(b, 1);
     await a.evaluate(() => dispatchEvent(new Event('focus'))); await ready(a, 1);
     ok('the win shows in the first tab', await visible(a, '#result') && (await state(a)).st.d.won === 5);
-    await a.evaluate(() => { location.hash = '#free'; }); await wait(300); await ready(a, 0); await type(a, 'Kenya'); await wait(300);
+    await a.evaluate(() => { location.hash = '#free'; }); await wait(300); await ready(a, 0); await type(a, 'Kenya'); await ready(a, 1);
     const s = await state(a);
-    ok('and playing on there keeps it', s.st.d.won === 5 && s.daily.end === 'won' && s.free.g.join() === 'ke');
+    ok('and playing on there keeps it', s.st.d.won === 5 && s.daily.end === 'won' && s.free.g.join() === 'ke', JSON.stringify([s.st.d.won, s.daily.end, s.free.g]));
   },
   async 'free play keeps moving'({ open, ok, ready }) {
     const p = await open({ state: { ...PLAYED, free: { t: 'it', g: [], h: 0, hs: [], end: '' } }, hash: '#free' });
