@@ -35,10 +35,13 @@ const scenarios = {
     await shot(p, 'learn-3');
     await type(p, 'Germany'); await ready(p, 2);
     ok('it ends with a way on', /Play today/.test(await text(p, '#coach')));
+    ok('and a choice of version, real colors first', await pressed(p, '#coach [data-look]') === 'real');
+    await p.tap('#coach [data-look=green]'); await wait(150);
     await shot(p, 'learn-4');
     await p.tap('[data-act=play]'); await wait(400); await ready(p, 0);
     ok('then the daily flag', await p.evaluate(() => location.hash) === '#daily' && /today/.test(await text(p, '#title')));
     const s = await state(p);
+    ok('in the version just picked, without proportions', s.look === 'green' && s.shape === false && await pressed(p, '#set [data-look]') === 'green' && !await p.$eval('#shape', e => e.checked));
     ok('the three flags are in the collection and the streak is untouched', Object.keys(s.found).sort().join() === 'de,it,pl' && s.st.d.played === 0);
     await p.goto(p.base); await ready(p, 0);
     ok('a second visit goes straight to the daily flag', !await visible(p, '#coach') && await visible(p, '#ask'));
@@ -168,9 +171,25 @@ const scenarios = {
     ok('no lesson for someone who has played', !await visible(p, '#coach'));
     ok('the game under way is intact', await p.$$eval('.gb', x => x.length) === 2 && /Capital starts with S/.test(await text(p, '#hints')));
     const s = await state(p);
+    ok('new settings start as asked: real colors, no proportions', s.look === 'real' && s.shape === false);
     ok('the record is intact', s.st.d.played === 3 && s.st.f.sum === 5 && s.st.d.pure === 0);
+    const odd = await open({ state: { ...PLAYED, look: 7, shape: null, free: old.free }, hash: '#free' });
+    await wait(300);
+    ok('nonsense settings are read as the defaults', await odd.$eval('#flag', e => e.offsetHeight / e.offsetWidth) < 0.67 && !await odd.evaluate(() => /Loading/.test(document.querySelector('#q').placeholder)));
     const q = await open({ state: { v: 1, junk: true } });
     ok('a damaged save starts afresh', await visible(q, '#coach'));
+  },
+  async 'on an iPhone-sized screen the choice and the newest guess are in view'({ open, ok, shot, ready }) {
+    const p = await open({ phone: true }), foot = s => p.$eval(s, e => Math.round(e.getBoundingClientRect().bottom - innerHeight));
+    await p.setViewport({ width: 390, height: 664, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await wait(300);
+    ok('a daily starts with the version picker in view', await foot('#set') <= 0, `${await foot('#set')}px below`);
+    await shot(p, 'iphone-start');
+    for (const [i, n] of ['South Africa', 'Brazil', 'France'].entries()) { await type(p, n); await ready(p, i + 1); }
+    for (const look of ['real', 'green']) {
+      await p.evaluate(k => { document.querySelector(`#set [data-look=${k}]`).click(); scrollTo(0, 0); }, look); await wait(200);
+      ok(`the newest guess is in view (${look})`, await foot('.gb') <= 0, `${await foot('.gb')}px below`);
+      await shot(p, 'iphone-' + look);
+    }
   },
   async 'typing on a phone with the keyboard open'({ open, ok, shot, ready }) {
     const p = await open({ phone: true });
@@ -190,11 +209,64 @@ const scenarios = {
     }
     ok('nonsense finds nothing', !(await first('xqzzt')).length);
   },
+  async 'green only: matches are green and nothing else shows a color'({ open, ok, shot, ready }) {
+    const p = await open({ state: { ...PLAYED, free: { t: 'it', g: [], h: 0, hs: [], end: '' } }, hash: '#free' });
+    await p.click('#set [data-look=green]');
+    await type(p, 'France'); await ready(p, 1);
+    let m = await inks(p, '#cv');
+    ok('two of Italy’s stripes are green', Math.abs(m.green - 2 / 3) < 0.02, JSON.stringify(m));
+    ok('no other color on the mast', m.other === 0, JSON.stringify(m));
+    m = await inks(p, '.map canvas');
+    ok('the guess has its own green map', Math.abs(m.green - 2 / 3) < 0.03 && m.other === 0, JSON.stringify(m));
+    ok('the found colors are not named', !await visible(p, '#know'), await text(p, '#know'));
+    ok('pointing at green names the guess, not the color', await point(p, 0.5, 0.5) === 'Matches France', await text(p, '#tip'));
+    ok('pointing at gray still says what is ruled out', /Ruled out here:\s*dark blue/.test(await point(p, 0.1, 0.5)), await text(p, '#tip'));
+    await p.click('#hintBtn'); await p.click('#hintBtn'); await wait(200);
+    ok('the color hint names it and leaves the mast alone', /Has green in it/.test(await text(p, '#hints')) && (await inks(p, '#cv')).green < 0.7, await text(p, '#hints'));
+    await type(p, 'Ireland'); await ready(p, 2);
+    ok('several matches are listed', await point(p, 0.5, 0.5) === 'Matches France and Ireland', await text(p, '#tip'));
+    await shot(p, 'green-laptop');
+    await p.click('#set [data-look=real]'); await wait(100);
+    ok('switching back shows the colors', (await inks(p, '#cv')).other > 0.5 && /Colors found/.test(await text(p, '#know')) && !await p.$('.map'));
+    await p.click('#set [data-look=green]'); await wait(100); await p.reload(); await ready(p, 2);
+    ok('the choice is remembered', (await inks(p, '#cv')).other === 0 && await pressed(p, '#set [data-look]') === 'green');
+    await type(p, 'Italy'); await ready(p, 3);
+    ok('the answer is shown in full color', (await inks(p, '#cv')).other > 0.9 && !await visible(p, '#set'));
+  },
+  async 'proportions stay secret until switched on'({ open, ok, shot, ready }) {
+    await Promise.all([['ch', 1], ['gb', 0.5], ['np', 885 / 726], ['qa', 11 / 28], ['be', 13 / 15]].map(async ([t, real]) => {
+      const p = await open({ state: { ...PLAYED, free: { t, g: ['fr', 'jp'], h: 0, hs: [], end: '' } }, hash: '#free' }), n = BY[t].n;
+      const look = () => p.evaluate(() => { const b = document.querySelector('#flag').getBoundingClientRect(), c = document.querySelector('#cv'), x = c.getContext('2d'), a = (i, j) => x.getImageData(i, j, 1, 1).data[3]; return { r: b.height / b.width, corners: [a(1, 1), a(c.width - 2, 1), a(1, c.height - 2), a(c.width - 2, c.height - 2)], odd: document.querySelector('#flag').className.includes('odd'), know: document.querySelector('#know').textContent, pc: [...document.querySelectorAll('.pc')].map(e => e.textContent).join() }; });
+      const off = await look();
+      ok(`${n} hangs like every other flag`, Math.abs(off.r - 2 / 3) < 0.005 && off.corners.every(v => v === 255) && !off.odd && !/Shape/.test(off.know), JSON.stringify(off));
+      if (t === 'np') ok('even outside its outline', /Ruled out here/.test(await point(p, 0.95, 0.05)), await text(p, '#tip'));
+      await p.click('#shape'); await wait(500); await ready(p, 2);
+      const on = await look();
+      ok(`${n} takes its true shape`, Math.abs(on.r - real) < 0.01 && /Shape/.test(on.know), JSON.stringify(on));
+      ok(`${n} scores the same either way`, on.pc === off.pc, on.pc + ' / ' + off.pc);
+      if (t === 'np') await shot(p, 'shape-on');
+      ok('the cursor stays on the switch', await p.evaluate(() => document.activeElement.id) === 'shape');
+      await p.click('#shape'); await wait(500); await p.click('#giveBtn'); await wait(1900);
+      const end = await look();
+      ok(`${n} is shown at its true shape in the end`, Math.abs(end.r - real) < 0.01 && end.odd === (t === 'np'), JSON.stringify(end));
+      if (t === 'np') ok('with nothing left around it', end.corners[1] === 0, JSON.stringify(end));
+    }));
+  },
+  async 'flipping switches while a guess is still loading loses nothing'({ open, ok, ready }) {
+    const p = await open({ state: { ...PLAYED, free: { t: 'ch', g: ['fr'], h: 0, hs: [], end: '' } }, hash: '#free' });
+    let let_go; const held = new Promise(r => { let_go = r; });
+    await p.setRequestInterception(true);
+    p.on('request', async r => { if (/\/f\/jp\.svg/.test(r.url())) await held; r.continue(); });
+    await type(p, 'Japan'); await wait(100);
+    await p.click('#shape'); await p.click('#set [data-look=green]'); await wait(200);
+    ok('nothing changes until it has loaded', await p.$$eval('.gb', x => x.length) === 1);
+    let_go(); await ready(p, 2); await p.waitForFunction(() => { const b = document.querySelector('#flag').getBoundingClientRect(); return Math.abs(b.height / b.width - 1) < 0.01; }, { timeout: 5000 });
+    ok('then the guess counts, at the true shape and in green', (await state(p)).free.g.join() === 'fr,jp' && (await inks(p, '#cv')).other === 0 && await p.$$eval('.map canvas', x => x.length) === 2);
+  },
   async 'gray cloth says what is ruled out'({ open, ok, ready }) {
     const p = await open({ state: { ...PLAYED, free: { t: 'pl', g: ['id', 'fr'], h: 0, hs: [], end: '' } }, hash: '#free' });
-    const at = async (x, y) => { const r = await p.$eval('#flag', e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; }); await p.mouse.move(r[0] + r[2] * x - 2, r[1] + r[3] * y); await p.mouse.move(r[0] + r[2] * x, r[1] + r[3] * y); await wait(120); return text(p, '#tip'); };
-    ok('undyed part', /Ruled out here:\s*red\s*dark blue/.test(await at(0.15, 0.25)), await text(p, '#tip'));
-    ok('dyed part', (await at(0.5, 0.25)).trim() === 'white', await text(p, '#tip'));
+    ok('undyed part', /Ruled out here:\s*red\s*dark blue/.test(await point(p, 0.15, 0.25)), await text(p, '#tip'));
+    ok('dyed part', (await point(p, 0.5, 0.25)).trim() === 'white', await text(p, '#tip'));
     await p.click('.gb'); await wait(200);
     ok('a guess can be looked at alone', await p.$eval('.gb', b => b.getAttribute('aria-pressed')) === 'true');
   },
@@ -250,23 +322,66 @@ const scenarios = {
   }
 };
 
+/* Runs in the page: which parts of a guess, or which controls beside each other, touch or stick out? Text counts as its letters, line by line. */
+function clashes() {
+  const out = [];
+  const parts = e => [...e.children].flatMap((c, i) => {
+    const half = parseFloat(getComputedStyle(c).fontSize) * 0.38, g = document.createRange(), kind = c.className || c.id || c.tagName, edge = getComputedStyle(c).overflow === 'hidden' ? c.getBoundingClientRect() : { right: Infinity, bottom: Infinity }; // a long name is cut short
+    g.selectNodeContents(c);
+    const box = c.querySelector('img,canvas,i') || c.matches('.bar,button,label,.seg') ? [c.querySelector('img,canvas') || c] : null;
+    const rs = box ? box.map(x => x.getBoundingClientRect()) : [...g.getClientRects()].map(r => ({ left: r.left, right: Math.min(r.right, edge.right), top: (r.top + r.bottom) / 2 - half, bottom: (r.top + r.bottom) / 2 + half })).filter(r => r.bottom <= edge.bottom + half);
+    return rs.filter(r => r.right > r.left).map(r => ({ i, kind, l: r.left, r: r.right, t: r.top, b: r.bottom }));
+  });
+  for (const e of document.querySelectorAll('.gb,.tools')) {
+    const m = e.getBoundingClientRect(), b = parts(e);
+    if (!m.width) continue;
+    for (const x of b) {
+      if (x.l < m.left - 1 || x.r > m.right + 1 || x.t < m.top - 1 || x.b > m.bottom + 1) out.push(`${x.kind} sticks out of ${e.id || 'a guess'}`);
+      for (const y of b) if (y.i > x.i && x.l < y.r - 1 && y.l < x.r - 1 && x.t < y.b - 1 && y.t < x.b - 1) out.push(`${x.kind} on ${y.kind}`);
+    }
+  }
+  return [...new Set(out)];
+}
 async function layout({ open, ok, shot }, sizes) {
-  const p = await open({ state: { ...PLAYED, free: { t: 'vc', g: ['fr', 'jp', 'br'], h: 2, hs: ['region', 'color:green'], end: 'won' } }, hash: '#free' });
+  const now = new Date(), day = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 11, 8)) / 864e5) + 1;
+  const p = await open({ state: { ...PLAYED, daily: { day, t: 'vc', g: ['fr', 'gb-sct', 'cf', 'nz'], h: 0, hs: [], end: '' }, free: { t: 'vc', g: ['fr', 'jp', 'br'], h: 2, hs: ['region', 'color:green'], end: 'won' } }, hash: '#free' });
+  await p.evaluate(`window.clashes = ${clashes}`);
   for (const [w, h] of sizes) {
     await p.setViewport({ width: w, height: h }); await wait(150);
-    for (const hash of ['#daily', '#free', '#learn', '#atlas']) {
-      await p.evaluate(x => { location.hash = x; }, hash); await wait(120);
-      const r = await p.evaluate(() => { const f = document.querySelector('#flag').getBoundingClientRect(), s = document.querySelector('#scene').getBoundingClientRect(); return { over: document.documentElement.scrollWidth - innerWidth, out: s.width ? Math.max(f.right - s.right, f.bottom - s.bottom, s.left - f.left) : 0, cut: [...document.querySelectorAll('.rh h2')].filter(e => { e.style.overflowWrap = 'normal'; const bad = e.scrollWidth > e.clientWidth + 1; e.style.overflowWrap = ''; return bad; }).length }; });
-      if (r.over > 0 || r.out > 0 || r.cut) ok(`${w}px ${hash}`, false, JSON.stringify(r));
+    for (const hash of ['#daily', '#daily green', '#free', '#learn', '#atlas']) {
+      await p.evaluate(x => { location.hash = x.split(' ')[0]; }, hash); await wait(120);
+      if (hash.startsWith('#daily')) { await p.waitForFunction(() => document.querySelectorAll('.gb').length === 4 && !/Loading/.test(document.querySelector('#q').placeholder)); await p.click(`#set [data-look=${hash.endsWith('green') ? 'green' : 'real'}]`); await wait(120); await shot(p, `${hash.endsWith('green') ? 'green' : 'real'}-${w}`); }
+      const r = await p.evaluate(() => { const f = document.querySelector('#flag').getBoundingClientRect(), s = document.querySelector('#scene').getBoundingClientRect(); return { over: document.documentElement.scrollWidth - innerWidth, out: s.width ? Math.max(f.right - s.right, f.bottom - s.bottom, s.left - f.left) : 0, clash: clashes(), cut: [...document.querySelectorAll('.rh h2')].filter(e => { e.style.overflowWrap = 'normal'; const bad = e.scrollWidth > e.clientWidth + 1; e.style.overflowWrap = ''; return bad; }).length }; });
+      if (r.over > 0 || r.out > 0 || r.cut || r.clash.length) ok(`${w}px ${hash}`, false, JSON.stringify(r));
     }
     if (shots) { await p.evaluate(() => { location.hash = '#free'; }); await wait(1500); await shot(p, 'width-' + w); }
   }
-  ok('no sideways scroll, no word cut in two, flag always inside its scene', true);
+  ok('no sideways scroll, no word cut in two, nothing overlapping, flag always inside its scene', true);
 }
 
 const text = (p, s) => p.$eval(s, e => e.textContent);
 const visible = (p, s) => p.$eval(s, e => !!e.offsetParent && !e.hidden);
 const state = p => p.evaluate(() => JSON.parse(localStorage['hoist.v1']));
+const pressed = (p, s) => p.$$eval(s, x => x.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.look).join());
+/* Point the mouse at a spot on the flag, given as fractions of its width and height, and read the tip. */
+async function point(p, x, y) {
+  const r = await p.$eval('#flag', e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; });
+  await p.mouse.move(r[0] + r[2] * x - 2, r[1] + r[3] * y); await p.mouse.move(r[0] + r[2] * x, r[1] + r[3] * y); await wait(120);
+  return text(p, '#tip');
+}
+/* How much of a canvas is the match green, and how much is neither that, cloth, nor a mix of the two. */
+const inks = (p, s) => p.$eval(s, c => {
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, G = [16, 132, 67], ends = [[200, 207, 219], [179, 188, 203]];
+  let n = 0, green = 0, other = 0;
+  for (let i = 0; i < d.length; i += 4 * 7) {
+    if (d[i + 3] < 128) continue;
+    n++;
+    const px = [d[i], d[i + 1], d[i + 2]];
+    if (px.every((v, k) => Math.abs(v - G[k]) < 5)) { green++; continue; }
+    if (!ends.some(e => { const t = Math.max(-0.1, Math.min(1.1, (px[1] - G[1]) / (e[1] - G[1]))); return px.every((v, k) => Math.abs(v - (G[k] + t * (e[k] - G[k]))) < 14); })) other++;
+  }
+  return { green: +(green / n).toFixed(3), other: +(other / n).toFixed(4) };
+});
 const match = (p, i) => p.$$eval('.pc', (x, i) => parseInt(x[i].textContent, 10), i);
 async function type(p, name) { await p.focus('#q'); await p.type('#q', name); await p.keyboard.press('Enter'); }
 /* Wait until the board is loaded, holds n guesses and has finished coloring in. */

@@ -6,9 +6,10 @@ A flag hangs on the mast as undyed cloth. Guess any flag, and every part that ha
 
 - A new flag every day, with a streak, a calendar of earlier days and a result you can share
 - Three short practice levels on the first visit
+- Two versions to pick from: matching parts show their real colors, or just turn green
 - Free play with famous flags, all countries, or all 255 flags, by region
 - Challenge links: send a friend the flag you just found, without giving it away
-- Four hints, distance and direction, and a tap on the gray cloth shows which colors are ruled out there
+- Four hints, distance and direction, the flag's true proportions if you want them, and a tap on the gray cloth shows which colors are ruled out there
 - An atlas of every flag, which fills up as you find them
 - Works on phones and laptops, in light and dark, and without a connection once visited
 
@@ -68,7 +69,7 @@ node tools/analyse.cjs
 ## Choices worth knowing
 
 - The daily flag comes from 197 countries and observer states in a fixed shuffled order. Day 1 was December 8, 2026, and the day changes at midnight local time. Changing the list of countries or the shuffle would change every daily flag, so `check.cjs` guards against it.
-- Flags hang at their true proportions, which is a clue in itself. A guess is stretched to the hidden flag's shape before comparing.
+- Every hidden flag hangs at 2:3, so its outline gives nothing away. Switching on Proportions hangs it at its true shape. Guesses are stretched to the hidden flag's shape before comparing, so the percentages barely depend on the switch (never more than two points apart in 6,120 comparisons).
 - Notes in the atlas cover recent changes, disputed flags, and territories shown with a local rather than an official flag.
 
 ## Credits
