@@ -2,9 +2,9 @@
    Sail white ground, signal blue sky, signal red for actions, signal yellow for help and for a win.
    Saira Stencil One for the name and the big figures, Saira for everything else. */
 :root{color-scheme:light;--bg:#fff;--ink:#10131a;--mute:#566070;--line:#dde2ea;--card:#f2f4f8;--edge:rgba(70,82,105,.3);--bar:#1f4fbf;
-  --sky:#1f4fbf;--sky3:#86aaec;--cloud:#fff;--cshade:#c4d5f6;--hill:#6189d8;--sea1:#1a4aa8;--sea2:#0f3683;--wave:rgba(255,255,255,.35);--quay:#363b46;--quayl:#727a88;--red:#d4252d;--yel:#ffc21a}
+  --sky:#1f4fbf;--sky3:#86aaec;--cloud:#fff;--cshade:#c4d5f6;--hill:#6189d8;--sea1:#1a4aa8;--sea2:#0f3683;--wave:rgba(255,255,255,.35);--quay:#363b46;--quayl:#727a88;--red:#d4252d;--yel:#ffc21a;--on:#1f4fbf}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1218;--ink:#edf0f5;--mute:#9ba4b4;--line:#2a303b;--card:#181d26;--edge:rgba(200,212,235,.28);--bar:#86aaec;
-  --sky:#0d2155;--sky3:#2a4a8c;--cloud:#3a5590;--cshade:#213a70;--hill:#1b356c;--sea1:#0b2150;--sea2:#07163a;--wave:rgba(255,255,255,.16);--quay:#1b1f27;--quayl:#3b4250}}
+  --sky:#0d2155;--sky3:#2a4a8c;--cloud:#3a5590;--cshade:#213a70;--hill:#1b356c;--sea1:#0b2150;--sea2:#07163a;--wave:rgba(255,255,255,.16);--quay:#1b1f27;--quayl:#3b4250;--on:#5b86e5}}
 *{box-sizing:border-box;min-width:0}
 .sr{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 [hidden]{display:none!important}
@@ -47,6 +47,7 @@ h3{font-size:17px;font-weight:600;letter-spacing:0}
 .scene>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .flag{position:absolute;transition:transform .8s cubic-bezier(.3,1.25,.5,1);box-shadow:7px 9px 0 rgba(5,18,60,.28)}
 .flag.odd{box-shadow:none}
+.flag.reshape{transition:transform .8s cubic-bezier(.3,1.25,.5,1),width .8s ease-in-out,height .8s ease-in-out} /* a solved flag eases into its true shape */
 .flag::before,.flag::after{content:"";position:absolute;left:-6px;width:6px;height:2px;background:#eef0f4}
 .flag::before{top:2px}
 .flag::after{bottom:2px}
@@ -77,9 +78,13 @@ h3{font-size:17px;font-weight:600;letter-spacing:0}
 .panel{padding:14px 16px 32px;display:flex;flex-direction:column;gap:12px}
 .panel>*{width:100%;max-width:680px}
 .opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:8px}
-.seg{display:flex;border:2px solid #fff;border-radius:10px;overflow:hidden}
+.seg{--f:var(--ink);--t:var(--bg);display:flex;border:2px solid var(--f);border-radius:10px}
 .seg button{border:0;background:transparent;padding:0 12px;min-height:40px;font-weight:600}
-.seg button[aria-pressed=true]{background:#fff;color:#14327a}
+.seg button:first-child{border-radius:8px 0 0 8px}
+.seg button:last-child{border-radius:0 8px 8px 0}
+.seg button[aria-pressed=true]{background:var(--f);color:var(--t);box-shadow:0 0 0 1px var(--f)}
+.seg button:focus-visible{position:relative;z-index:1}
+.head .seg{--f:#fff;--t:#14327a}
 select,.field{min-height:44px;border:2px solid var(--ink);border-radius:10px;background:var(--bg);color:var(--ink);padding:6px 12px;font-size:16px}
 .head select{border-color:#fff;background:transparent;color:#fff}
 .head option{color:#10131a;background:#fff}
@@ -99,6 +104,7 @@ select,.field{min-height:44px;border:2px solid var(--ink);border-radius:10px;bac
 .thumb{flex:none;display:grid;place-items:center}
 .thumb img{display:block;box-shadow:0 0 0 1px var(--edge)}
 .thumb.odd img{box-shadow:none}
+.know:empty{display:none}
 .know{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:15px;color:var(--mute)}
 .know b{color:var(--ink);font-weight:600}
 .know .cs{color:var(--ink);font-weight:500}
@@ -107,7 +113,13 @@ select,.field{min-height:44px;border:2px solid var(--ink);border-radius:10px;bac
 .tools .btn{padding:6px 14px}
 .dist-opt{display:flex;align-items:center;gap:4px;margin-left:auto}
 .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--mute);white-space:nowrap}
-.check input{width:20px;height:20px;margin:0;accent-color:#1f4fbf}
+.check input{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:40px;height:24px;margin:0;border-radius:12px;background:#7d8798;cursor:pointer;transition:background .15s}
+.check input::before{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+.check input:checked{background:var(--on)}
+.check input:checked::before{transform:translateX(16px)}
+@media(forced-colors:active){.check input{appearance:auto;-webkit-appearance:auto}.seg button[aria-pressed=true]{forced-color-adjust:none;background:Highlight;color:HighlightText}}
+.end{margin-left:auto}
+#set{order:1;gap:8px 4px} /* on a phone the settings go under the guesses, so the newest guess stays in view */
 .unit{background:none;border:0;min-height:44px;padding:0 4px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .hints{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}
 .hints:empty{display:none}
@@ -123,6 +135,13 @@ select,.field{min-height:44px;border:2px solid var(--ink);border-radius:10px;bac
 .bar i{display:block;height:100%;background:var(--bar)}
 .geo{grid-area:g;color:var(--mute);font-size:14px;white-space:nowrap;display:flex;align-items:center;gap:5px;justify-content:flex-end}
 .geo svg{width:17px;height:17px;fill:var(--ink)}
+/* green only: the guess, what it matched, then its name and distance, which go underneath when the list is narrow */
+#set,.guesses{container-type:inline-size}
+.gb.g{grid-template-columns:58px 58px minmax(0,1fr) auto;grid-template-areas:"t m p p" "n n g g";gap:2px 10px}
+.g .map{grid-area:m;display:grid;place-items:center}
+.g .map canvas{display:block;box-shadow:0 0 0 1px var(--edge)}
+.g .nm{white-space:normal;line-height:1.2;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+@container(min-width:345px){.gb.g{grid-template-areas:"t m n p" "t m g p"}.g .geo{justify-content:flex-start}}
 .win .gb{border-color:var(--yel);background:var(--yel);color:#10131a}
 .win .geo{color:#10131a}
 .win .bar{background:rgba(0,0,0,.15)}
@@ -137,7 +156,9 @@ select,.field{min-height:44px;border:2px solid var(--ink);border-radius:10px;bac
 .picks{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .pick{flex:1 1 92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:88px;padding:10px 8px;border:2px solid #10131a;border-radius:10px;background:#fff;color:#10131a;font-weight:600;line-height:1.15}
 .pick.one{flex:0 1 auto;flex-direction:row;min-height:52px;padding:8px 18px 8px 12px}
-.pick:not(:disabled):hover{box-shadow:0 0 0 2px #10131a}
+.pick[aria-pressed=true]{background:#10131a;color:#fff}
+.pick svg{display:block;width:60px;height:40px;box-shadow:0 0 0 1px rgba(70,82,105,.3)}
+.pick:not(:disabled):not([aria-pressed=true]):hover{box-shadow:0 0 0 2px #10131a}
 .coach .btn{border-color:#10131a;background:#fff;color:#10131a;min-height:48px}
 .coach .red{background:var(--red);border-color:var(--red);color:#fff}
 .coach :focus-visible{outline-color:#10131a}
@@ -225,10 +246,10 @@ footer p{margin:0;max-width:70ch}
   .head h1{font-size:clamp(28px,3.2vw,40px)}
   .sub{margin-top:2px;font-size:16px;color:var(--mute)}
   .lnk{color:var(--ink)}
-  .seg{border-color:var(--ink)}
-  .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+  .head .seg{--f:var(--ink);--t:var(--bg)}
   .head select{border-color:var(--ink);color:var(--ink);background:var(--bg)}
   .head option{color:inherit;background:inherit}
+  #set{order:0}
   .panel{grid-area:panel;padding:16px max(3vw,16px) 36px 26px}
 }
 @media(max-width:520px){
@@ -239,7 +260,27 @@ footer p{margin:0;max-width:70ch}
   .tabs a{padding:0 11px;font-size:15px;min-height:40px}
   .ghost{width:44px;padding:0;justify-content:center}
   .nums b{font-size:28px}
+  .tools .btn{padding:6px 12px}
+  .tools .seg button{padding:0 8px;font-size:15px}
+  .check{gap:6px;font-size:15px}
+  .check input{width:36px;height:22px}
+  .check input::before{width:16px;height:16px}
+  .check input:checked::before{transform:translateX(14px)}
 }
-@media(max-width:379px){.tabs a{padding:0 8px;font-size:14px}.word{font-size:25px}.nums b{font-size:23px}}
-@media(max-width:339px){.top{padding-left:10px;padding-right:10px}.tabs a{padding:0 6px}}
-@media(prefers-reduced-motion:reduce){.flag,#toast,#boat{transition:none}#dye.go,.sf{animation:none}}
+@media(max-width:379px){
+  .tabs a{padding:0 8px;font-size:14px}
+  .word{font-size:25px}
+  .nums b{font-size:23px}
+}
+@media(max-width:339px){
+  .top{padding-left:10px;padding-right:10px}
+  .tabs a{padding:0 6px}
+}
+@container(max-width:330px){
+  .tools .seg button{padding:0 4px;font-size:14px}
+  #set .check{gap:5px;font-size:14px}
+  #set .check input{width:36px;height:22px}
+  #set .check input::before{width:16px;height:16px}
+  #set .check input:checked::before{transform:translateX(14px)}
+}
+@media(prefers-reduced-motion:reduce){.flag,.flag.reshape,#toast,#boat,.check input,.check input::before{transition:none}#dye.go,.sf{animation:none}}
