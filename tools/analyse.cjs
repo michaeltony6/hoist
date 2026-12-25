@@ -1,40 +1,31 @@
 // Adds look-alike and twin data to site/places.json by running tools/analyse.html in Chrome.
 // usage: node tools/analyse.cjs [output-file]   (after tools/build.py)
+//   like: the four closest flags, with how much of each matches
+//   same: other places whose flag can't be told apart in the game, so any of them counts
+//   dup:  for a territory that flies another country's flag, the country that is asked instead
 const path = require('path'), fs = require('fs');
 const { root, site, serve, chrome } = require('./chrome.cjs');
 const file = path.join(site, 'places.json'), out = process.argv[2] || file;
 
-// Flags that are the same design: the first code is the one that can be an answer.
-// Same flag drawn with slightly different shades by flagcdn.
-const ALSO_SAME = [['au', 'hm']];
-const KEEP_FIRST = (a, b, P) => (P[a].k === 'c' ? 0 : 1) - (P[b].k === 'c' ? 0 : 1) || P[a].n.localeCompare(P[b].n);
-
 (async () => {
   const server = await serve(root), browser = await chrome();
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage(), t0 = Date.now();
     await page.goto(server.url + 'tools/analyse.html');
-    const t0 = Date.now();
-    const { like, twins, probe } = await page.evaluate(() => analyse());
+    const { like, twins } = await page.evaluate(() => analyse());
     console.log(`compared all pairs in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-    const list = JSON.parse(fs.readFileSync(file, 'utf8')), P = Object.fromEntries(list.map(p => [p.c, p]));
+    const list = JSON.parse(fs.readFileSync(file, 'utf8')), P = Object.fromEntries(list.map(p => [p.c, p])), group = {};
     for (const p of list) { p.like = like[p.c]; delete p.same; delete p.dup; }
-    console.log('twin candidates (perceptual %, strict %):');
-    const group = {}; // code -> shared group array
-    for (const [a, b, pct, strict] of twins) {
-      const same = strict >= 97 || ALSO_SAME.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
-      console.log(`  ${a} ${P[a].n} / ${b} ${P[b].n}: ${pct} / ${strict}${same ? '  -> same flag' : ''}`);
-      if (!same) continue;
-      const g = [...new Set([...(group[a] || [a]), ...(group[b] || [b])])];
-      for (const c of g) group[c] = g;
+    for (const [a, b, ab, ba] of twins) {
+      const same = ab === 100 && ba === 100;
+      console.log(`  ${P[a].n} / ${P[b].n}: ${Math.min(ab, ba)}%${same ? ', the same flag' : ''}`);
+      if (same) for (const c of (group[a] = group[b] = new Set([a, b, ...(group[a] || []), ...(group[b] || [])]))) group[c] = group[a];
     }
     for (const g of new Set(Object.values(group))) {
-      const [keep, ...rest] = g.sort((x, y) => KEEP_FIRST(x, y, P));
-      P[keep].same = rest;
-      for (const c of rest) P[c].dup = keep;
-      console.log(`  answer ${keep}; also accepted: ${rest.join(' ')}`);
+      const all = [...g].sort((x, y) => (P[y].k === 'c') - (P[x].k === 'c') || P[x].n.localeCompare(P[y].n)); // countries first
+      for (const c of all) { P[c].same = all.filter(x => x !== c); if (P[c].k !== 'c' && c !== all[0]) P[c].dup = all[0]; }
+      console.log(`  asked: ${all.filter(c => !P[c].dup).map(c => P[c].n).join(', ')}; counts too: ${all.filter(c => P[c].dup).map(c => P[c].n).join(', ') || 'each for the other'}`);
     }
-    console.log('probe pairs:', probe.map(x => x.join(' ')).join(' | '));
     fs.writeFileSync(out, '[\n' + list.map(r => JSON.stringify(r)).join(',\n') + '\n]\n');
     console.log('wrote', path.basename(out), (fs.statSync(out).size / 1024).toFixed(0), 'KB');
   } finally {

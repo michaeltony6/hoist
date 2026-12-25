@@ -1,32 +1,36 @@
-<!DOCTYPE html>
+<!doctype html>
 <meta charset="utf-8">
-<title>Hoist analysis</title>
+<title>Hoist flag comparison</title>
 <script src="../site/match.js"></script>
 <script>
-/* Compares every flag with every other at 60x40 (both stretched, as in the game).
-   like: each flag's four most similar flags; twins: pairs that are the same flag. */
+/* Compares every flag with every other, both stretched to the same shape, as in the game.
+   A small copy (60x40) picks out the pairs worth a proper look; those are measured at the game's own size,
+   so the atlas shows the same percentage a player would see.
+   like: each flag's four closest flags. twins: pairs that match 98% or more both ways;
+   100 both ways means every part counts as the same color, so the game can't tell them apart. */
 async function analyse() {
-  const P = await (await fetch('../site/places.json')).json();
-  const G = {};
-  for (const p of P) G[p.c] = await HoistMatch.grid(await (await fetch('../site/f/' + p.c + '.svg')).text(), 60, 40);
-  const like = {}, twins = [];
-  for (const a of P) {
-    const row = [];
-    for (const b of P) {
-      if (a === b) continue;
-      const pct = HoistMatch.compare(G[a.c], G[b.c]).pct;
-      row.push([b.c, Math.round(pct * 100)]);
-      const ra = a.h / a.w, rb = b.h / b.w;
-      if (a.c < b.c && pct > 0.98 && Math.abs(ra - rb) < 0.02 * ra) {
-        const strict = HoistMatch.compare(G[a.c], G[b.c], 3).pct;
-        twins.push([a.c, b.c, Math.round(pct * 1000) / 10, Math.round(strict * 1000) / 10]);
-      }
+  const P = await (await fetch('../site/places.json')).json(), svg = {}, codes = P.map(p => p.c);
+  await Promise.all(codes.map(async c => { svg[c] = await (await fetch('../site/f/' + c + '.svg')).text(); }));
+  const grids = async (w, h) => Object.fromEntries(await Promise.all(codes.map(async c => {
+    const g = await HoistMatch.grid(svg[c], w, h);
+    g.size = g.rgb.reduce((n, v) => n + (v >= 0), 0);
+    return [c, g];
+  })));
+  const measure = (G, pairs) => {
+    const pct = Object.fromEntries(codes.map(c => [c, {}]));
+    for (const [a, b] of pairs) {
+      const ab = HoistMatch.compare(G[a], G[b]).pct;
+      pct[a][b] = ab;
+      pct[b][a] = Math.round(ab * G[a].size) / G[b].size; // the same parts match either way round
     }
-    row.sort((x, y) => y[1] - x[1]);
-    like[a.c] = row.slice(0, 4);
-  }
-  const probe = [['td', 'ro'], ['id', 'mc'], ['id', 'pl'], ['ie', 'ci'], ['nl', 'lu'], ['au', 'nz'], ['no', 'is'], ['qa', 'bh'], ['us', 'lr'], ['fr', 'ru'], ['sn', 'ml'], ['ve', 'co'], ['ec', 'co']]
-    .map(([a, b]) => [a, b, Math.round(HoistMatch.compare(G[a], G[b]).pct * 100)]);
-  return { like, twins, probe };
+    return pct;
+  };
+  const closest = (pct, c, n) => Object.entries(pct[c]).sort((x, y) => y[1] - x[1]).slice(0, n);
+  const rough = measure(await grids(60, 40), codes.flatMap((a, i) => codes.slice(i + 1).map(b => [a, b])));
+  const worth = [...new Set(codes.flatMap(a => closest(rough, a, 16).map(([b]) => [a, b].sort().join())))].map(k => k.split(','));
+  const fine = measure(await grids(480, 320), worth);
+  const like = Object.fromEntries(codes.map(c => [c, closest(fine, c, 4).map(([b, v]) => [b, Math.round(v * 100)])]));
+  const twins = worth.map(([a, b]) => [a, b, ...[fine[a][b], fine[b][a]].map(v => Math.floor(v * 1000) / 10)]).filter(t => Math.min(t[2], t[3]) >= 98).sort();
+  return { like, twins };
 }
 </script>

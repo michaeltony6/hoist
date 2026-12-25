@@ -41,7 +41,7 @@ const scenarios = {
     await p.tap('[data-act=play]'); await wait(400); await ready(p, 0);
     ok('then the daily flag', await p.evaluate(() => location.hash) === '#daily' && /today/.test(await text(p, '#title')));
     const s = await state(p);
-    ok('in the version just picked, without proportions', s.look === 'green' && s.shape === false && await pressed(p, '#set [data-look]') === 'green' && !await p.$eval('#shape', e => e.checked));
+    ok('in the version just picked, without proportions, with flags in the search', s.look === 'green' && s.shape === false && s.peek === true && await pressed(p, '#look [data-look]') === 'green' && !await p.$eval('#shape', e => e.checked));
     ok('the three flags are in the collection and the streak is untouched', Object.keys(s.found).sort().join() === 'de,it,pl' && s.st.d.played === 0);
     await p.goto(p.base); await ready(p, 0);
     ok('a second visit goes straight to the daily flag', !await visible(p, '#coach') && await visible(p, '#ask'));
@@ -75,14 +75,14 @@ const scenarios = {
     for (const [i, n] of wrong.entries()) { await type(p, n); await ready(p, i + 1); }
     ok('colors found are named', /Colors found/.test(await text(p, '#know')) || await match(p, 0) < 2);
     await shot(p, 'daily-laptop');
-    for (let i = 0; i < 4 && !await p.$eval('#hintBtn', b => b.disabled); i++) { await p.click('#hintBtn'); await wait(1100); }
+    for (let i = 0; i < 4 && !await p.$eval('#hintBtn', b => b.disabled); i++) { await p.click('#hintBtn'); await wait(60); await ready(p, 3); }
     ok('hints never contain the answer', !(await text(p, '#hints')).includes(a.n), await text(p, '#hints'));
     const alias = a.a.find(x => /^[A-Za-z' ]+$/.test(x) && x.length > 4) || a.n;
     await type(p, alias); await ready(p, 4);
     ok('another name for the flag is accepted', await visible(p, '#result') && /Found in 4 guesses/.test(await text(p, '#result')), alias);
     ok('the guess box is gone once it is over', !await visible(p, '#ask'));
     ok('its name flies in signal flags', await p.$$eval('#dress .sf', x => x.length) === a.n.normalize('NFD').replace(/[^A-Za-z]/g, '').length);
-    await wait(1800); await shot(p, 'daily-won');
+    if (shots) { await wait(1800); await shot(p, 'daily-won'); }
     await p.click('[data-act=share]'); await wait(300);
     const s = await p.evaluate(() => window.copied || document.querySelector('#acts textarea')?.value);
     ok('the result has a score, squares and a link, not the answer', /^Hoist \d+: 4 guesses \(\d hints?\)\n\S+\nhttps:\/\/\S+$/.test(s) && !s.includes(a.n), JSON.stringify(s));
@@ -156,6 +156,11 @@ const scenarios = {
     await p.tap('#result [data-act=past]'); await wait(300);
     ok('and it is marked', await p.$eval('[data-day="3"]', b => b.className.includes('won')));
     await shot(p, 'calendar');
+    await p.tap('[data-day="4"]'); await wait(400); await ready(p, 0);
+    await p.tap('#giveBtn'); await wait(150);
+    ok('one stray tap does not use up an old flag', !(await state(p)).past[4].end && /again/.test(await text(p, '#giveBtn')));
+    await p.tap('#giveBtn'); await wait(150);
+    ok('a second one gives up', (await state(p)).past[4].end === 'lost');
   },
   async 'midnight and the streak'({ open, ok, ready }) {
     const p = await open({}), day = (await state(p)).daily.day, t = (await state(p)).daily.t, prev = { ...PLAYED, st: { ...PLAYED.st, d: { ...PLAYED.st.d, streak: 7, best: 7, lastWin: day - 1 } }, daily: { day: day - 1, t: 'fr', g: ['it'], h: 0, hs: [], end: '' } };
@@ -171,7 +176,7 @@ const scenarios = {
     ok('no lesson for someone who has played', !await visible(p, '#coach'));
     ok('the game under way is intact', await p.$$eval('.gb', x => x.length) === 2 && /Capital starts with S/.test(await text(p, '#hints')));
     const s = await state(p);
-    ok('new settings start as asked: real colors, no proportions', s.look === 'real' && s.shape === false);
+    ok('new settings start as asked: real colors, no proportions, flags in the search', s.look === 'real' && s.shape === false && s.peek === true);
     ok('the record is intact', s.st.d.played === 3 && s.st.f.sum === 5 && s.st.d.pure === 0);
     const odd = await open({ state: { ...PLAYED, look: 7, shape: null, free: old.free }, hash: '#free' });
     await wait(300);
@@ -182,14 +187,17 @@ const scenarios = {
   async 'on an iPhone-sized screen the choice and the newest guess are in view'({ open, ok, shot, ready }) {
     const p = await open({ phone: true }), foot = s => p.$eval(s, e => Math.round(e.getBoundingClientRect().bottom - innerHeight));
     await p.setViewport({ width: 390, height: 664, deviceScaleFactor: 2, isMobile: true, hasTouch: true }); await wait(300);
-    ok('a daily starts with the version picker in view', await foot('#set') <= 0, `${await foot('#set')}px below`);
+    ok('a daily starts with the version picker in view', await foot('#look') <= 0, `${await foot('#look')}px below`);
     await shot(p, 'iphone-start');
     for (const [i, n] of ['South Africa', 'Brazil', 'France'].entries()) { await type(p, n); await ready(p, i + 1); }
     for (const look of ['real', 'green']) {
-      await p.evaluate(k => { document.querySelector(`#set [data-look=${k}]`).click(); scrollTo(0, 0); }, look); await wait(200);
+      await p.evaluate(k => { document.querySelector(`#look [data-look=${k}]`).click(); scrollTo(0, 0); }, look); await wait(200);
       ok(`the newest guess is in view (${look})`, await foot('.gb') <= 0, `${await foot('.gb')}px below`);
       await shot(p, 'iphone-' + look);
     }
+    await p.evaluate(() => { location.hash = '#free'; }); await wait(300); await ready(p, 0); await type(p, 'Kenya'); await wait(200);
+    ok('and in free play', await foot('.gb') <= 0, `${await foot('.gb')}px below`);
+    await shot(p, 'iphone-free');
   },
   async 'typing on a phone with the keyboard open'({ open, ok, shot, ready }) {
     const p = await open({ phone: true });
@@ -204,14 +212,95 @@ const scenarios = {
   },
   async 'finding names'({ open, ok }) {
     const p = await open({}), first = async q => { await p.$eval('#q', e => { e.value = ''; }); await p.type('#q', q); await wait(60); return p.evaluate(() => [...document.querySelectorAll('#list [data-c]')].map(e => e.dataset.c)); };
-    for (const [q, c] of [['Niger', 'ne'], ['Guinea', 'gn'], ['Turkey', 'tr'], ['ivory', 'ci'], ['cote d', 'ci'], ['holland', 'nl'], ['usa', 'us'], ['uk', 'gb'], ['st lucia', 'lc'], ['Sao Tome', 'st'], ['Swaziland', 'sz'], ['Cape V', 'cv'], ['Philipines', 'ph'], ['Columbia', 'co'], ['Kazakstan', 'kz'], ['Lichtenstein', 'li'], ['Argentnia', 'ar'], ['Morroco', 'ma'], ['Czech', 'cz'], ['england', 'gb-eng']]) {
+    for (const [q, c] of [['Niger', 'ne'], ['Guinea', 'gn'], ['Turkey', 'tr'], ['ivory', 'ci'], ['cote d', 'ci'], ['holland', 'nl'], ['usa', 'us'], ['uk', 'gb'], ['st lucia', 'lc'], ['Sao Tome', 'st'], ['Swaziland', 'sz'], ['Cape V', 'cv'], ['Philipines', 'ph'], ['Columbia', 'co'], ['Kazakstan', 'kz'], ['Lichtenstein', 'li'], ['Argentnia', 'ar'], ['Morroco', 'ma'], ['Czech', 'cz'], ['england', 'gb-eng'], ['U.S.', 'us'], ['the united states', 'us'], ['US Virgin Islands', 'vi'], ['U.K.', 'gb'], ['N Korea', 'kp'], ['S. Korea', 'kr'], ['Republic of Congo', 'cg'], ['Trinidad & Tobago', 'tt'], ['St.Lucia', 'lc'], ['the gambia', 'gm'], ['hk', 'hk'], ['Tahiti', 'pf']]) {
       const got = await first(q); ok(`“${q}” finds ${BY[c].n}`, got[0] === c, got.join(' '));
     }
     ok('nonsense finds nothing', !(await first('xqzzt')).length);
+    const lost = await p.evaluate(P => P.filter(x => { const e = document.querySelector('#q'); e.value = x.n; e.dispatchEvent(new Event('input')); return document.querySelector('#list [data-c]')?.dataset.c !== x.c; }).map(x => x.n), P);
+    ok('every place comes first when its own name is typed', !lost.length, lost.join(', '));
+  },
+  async 'flags that look the same count for each other'({ open, ok, shot, ready }) {
+    const free = (t, g, more) => ({ state: { ...PLAYED, ...more, free: { t, g, h: 0, hs: [], end: '' } }, hash: '#free' });
+    ok('the lists agree with each other, and every country is still asked', !P.some(p => (p.same || []).some(c => !BY[c].same.includes(p.c)) || p.k === 'c' && p.dup));
+    await Promise.all([['td', 'ro'], ['ro', 'td'], ['id', 'mc', { shape: true }], ['mc', 'id'], ['no', 'sj'], ['us', 'um']].map(async ([t, c, more]) => {
+      const p = await open(free(t, ['br'], more));
+      await type(p, BY[c].n); await ready(p, 2);
+      const r = await text(p, '#result'), s = await state(p);
+      ok(`${BY[c].n} counts for ${BY[t].n}`, s.free.end === 'won' && s.st.f.won === 1 && r.startsWith(BY[t].n) && r.includes(`Found in 2 guesses. You said ${BY[c].n}: same flag`) && /Same flag/.test(await text(p, '.win')), r.slice(0, 120));
+      ok('the page about it links the other one', await p.$$eval('#result .chip', (x, c) => x.some(b => b.dataset.info === c && !/%/.test(b.textContent)), c));
+      if (t === 'td') await shot(p, 'same-flag');
+      await p.click('[data-act=dare]'); await wait(200);
+      ok('and it is a green square', /🟩\n/.test(await p.evaluate(() => window.copied)), await p.evaluate(() => window.copied));
+      if (BY[c].k !== 'c') return;
+      await p.evaluate(() => { location.hash = '#atlas'; }); await wait(200);
+      ok('finding one adds both to the atlas', (await p.$$eval('.ac.got', x => x.map(e => e.dataset.info).sort().join())) === [t, c].sort().join() && /found 2 of 250/.test(await text(p, '#anote')), await text(p, '#anote'));
+    }));
+    await Promise.all([['ie', 'ci'], ['nl', 'lu'], ['eh', 'ps', 1], ['sg', 'id', 1]].map(async ([t, c, close]) => {
+      const p = await open(free(t, []));
+      await type(p, BY[c].n); await ready(p, 1);
+      ok(`${BY[c].n} does not count for ${BY[t].n}`, !(await state(p)).free.end);
+      ok('and only a near miss is called close', /Very close/.test(await text(p, '#toast')) === !!close, await text(p, '#toast'));
+    }));
+    const p = await open(free('pl', ['ro']));
+    await p.type('#q', 'Chad'); await wait(100);
+    ok('the search says so before a guess is wasted', /Same flag as Romania/.test(await text(p, '#o0')), await text(p, '#o0'));
+    const q = await open(free('td', ['fr', 'ro', 'it']));
+    ok('a saved game that already had it is finished, once', await q.$$eval('.gb', x => x.length) === 2 && /Found in 2 guesses/.test(await text(q, '#result')) && (await state(q)).st.f.won === 1);
+    await q.reload(); await ready(q, 2);
+    ok('and not counted again', (await state(q)).st.f.won === 1);
+  },
+  async 'flags in the search can be switched off'({ open, ok, shot, ready }) {
+    const p = await open({ state: { ...PLAYED, free: { t: 'it', g: [], h: 0, hs: [], end: '', saw: [] } }, hash: '#free' });
+    const list = async q => { await p.$eval('#q', e => { e.value = ''; }); await p.type('#q', q); await wait(80); return p.evaluate(() => [document.querySelectorAll('#list [data-c]').length, document.querySelectorAll('#list img').length].join()); };
+    ok('they show at first', await list('ma') === '8,8', await list('ma'));
+    await p.click('label[for=peek]'); await wait(250); // the open list lies over the switch itself
+    ok('switching them off changes the open list at once', await p.evaluate(() => [document.querySelectorAll('#list [data-c]').length, document.querySelectorAll('#list img').length, document.activeElement.id].join()) === '8,0,q');
+    ok('and the next one shows only names', await list('ma') === '8,0', await list('ma'));
+    await shot(p, 'names-only');
+    await p.$eval('#q', e => { e.value = ''; }); await type(p, 'France'); await ready(p, 1);
+    ok('a guess still shows its flag', await p.$$eval('.gb img', x => x.length) === 1);
+    await p.reload(); await ready(p, 1);
+    ok('the choice is remembered', await list('ma') === '8,0' && !await p.$eval('#peek', e => e.checked));
+    await p.$eval('#q', e => { e.value = ''; }); await type(p, 'Italy'); await ready(p, 2);
+    ok('the result says how it was done', /Found in 2 guesses \(no flags in search\)\./.test(await text(p, '#result')), await text(p, '#result'));
+    const hard = await open({ state: { ...PLAYED, look: 'green', geo: false, peek: false, free: { t: 'it', g: [], h: 0, hs: [], end: '', saw: [] } }, hash: '#free' });
+    await type(hard, 'Italy'); await ready(hard, 1); await hard.click('[data-act=dare]'); await wait(200);
+    ok('so does a shared one', /in 1 guess \(green only, no distance, no flags in search\)\. Can you/.test(await hard.evaluate(() => window.copied)), await hard.evaluate(() => window.copied));
+    const learn = await open({ state: { ...PLAYED, peek: false, learned: false, learn: { i: 2, t: 'de', g: [], h: 0, hs: [], end: '' } } });
+    await learn.type('#q', 'be'); await wait(80);
+    ok('the practice levels always show them', await learn.$$eval('#list img', x => x.length) > 0 && !await visible(learn, '#set'));
+  },
+  async 'the atlas shows the percentages the game gives'({ open, ok }) {
+    await Promise.all(['us', 'ro', 'np', 'za', 'uy', 'gb'].map(async t => {
+      const like = BY[t].like.filter(([c]) => !(BY[t].same || []).includes(c)).slice(0, 3), p = await open({ state: { ...PLAYED, free: { t, g: like.map(x => x[0]), h: 0, hs: [], end: '' } }, hash: '#free' });
+      const here = await p.$$eval('.pc', x => x.map(e => parseInt(e.textContent, 10)).reverse());
+      ok(`closest to ${BY[t].n}`, here.join() === like.map(x => Math.min(99, x[1])).join(), `${like.map(x => x.join(' ')).join(', ')} in the atlas, ${here.join(', ')} in the game`);
+    }));
+  },
+  async 'a tab left open picks up what was played in another'({ open, ok, ready }) {
+    const a = await open({}), b = await open({ from: a }), t = (await state(a)).daily.t;
+    await type(b, BY[t].n); await ready(b, 1);
+    await a.evaluate(() => dispatchEvent(new Event('focus'))); await ready(a, 1);
+    ok('the win shows in the first tab', await visible(a, '#result') && (await state(a)).st.d.won === 5);
+    await a.evaluate(() => { location.hash = '#free'; }); await wait(300); await ready(a, 0); await type(a, 'Kenya'); await wait(300);
+    const s = await state(a);
+    ok('and playing on there keeps it', s.st.d.won === 5 && s.daily.end === 'won' && s.free.g.join() === 'ke');
+  },
+  async 'free play keeps moving'({ open, ok, ready }) {
+    const p = await open({ state: { ...PLAYED, free: { t: 'it', g: [], h: 0, hs: [], end: '' } }, hash: '#free' });
+    await type(p, 'Italy'); await ready(p, 1); await p.keyboard.press('Enter'); await wait(200);
+    ok('an extra Enter does not skip the answer', await visible(p, '#result'));
+    await p.waitForFunction(() => document.activeElement.dataset.act === 'next', { timeout: 4000 }); await p.keyboard.press('Enter'); await wait(200); await ready(p, 0);
+    ok('but after a moment it brings the next flag, ready to type', await p.evaluate(() => document.activeElement.id) === 'q');
+    await p.click('[data-pool=e]'); await wait(200); await ready(p, 0);
+    const famous = await p.evaluate(() => parseInt(document.querySelector('#sub').textContent.replace(/\D+/g, ''), 10)), missing = ['fr', 'jp', 'br'];
+    const q = await open({ state: { ...PLAYED, pool: 'e', found: Object.fromEntries(P.filter(x => !x.dup && !missing.includes(x.c)).map(x => [x.c, 3])) }, hash: '#free' });
+    const first = (await state(q)).free.t, drawn = await q.evaluate(n => Array.from({ length: n }, () => { document.querySelector('[data-pool=e]').click(); return JSON.parse(localStorage['hoist.v1']).free.t; }), 16);
+    ok(`flags not found yet come up first (${famous} to draw from)`, famous > 50 && missing.every(c => c === first || drawn.includes(c)), [first, ...drawn].join(' '));
   },
   async 'green only: matches are green and nothing else shows a color'({ open, ok, shot, ready }) {
     const p = await open({ state: { ...PLAYED, free: { t: 'it', g: [], h: 0, hs: [], end: '' } }, hash: '#free' });
-    await p.click('#set [data-look=green]');
+    await p.click('#look [data-look=green]');
     await type(p, 'France'); await ready(p, 1);
     let m = await inks(p, '#cv');
     ok('two of Italy’s stripes are green', Math.abs(m.green - 2 / 3) < 0.02, JSON.stringify(m));
@@ -226,12 +315,13 @@ const scenarios = {
     await type(p, 'Ireland'); await ready(p, 2);
     ok('several matches are listed', await point(p, 0.5, 0.5) === 'Matches France and Ireland', await text(p, '#tip'));
     await shot(p, 'green-laptop');
-    await p.click('#set [data-look=real]'); await wait(100);
+    await p.click('#look [data-look=real]'); await wait(100);
     ok('switching back shows the colors', (await inks(p, '#cv')).other > 0.5 && /Colors found/.test(await text(p, '#know')) && !await p.$('.map'));
-    await p.click('#set [data-look=green]'); await wait(100); await p.reload(); await ready(p, 2);
-    ok('the choice is remembered', (await inks(p, '#cv')).other === 0 && await pressed(p, '#set [data-look]') === 'green');
+    await p.click('#look [data-look=green]'); await wait(100); await p.reload(); await ready(p, 2);
+    ok('the choice is remembered', (await inks(p, '#cv')).other === 0 && await pressed(p, '#look [data-look]') === 'green');
     await type(p, 'Italy'); await ready(p, 3);
-    ok('the answer is shown in full color', (await inks(p, '#cv')).other > 0.9 && !await visible(p, '#set'));
+    ok('the answer is shown in full color, and the settings are put away', (await inks(p, '#cv')).other > 0.9 && !await visible(p, '#set') && !await visible(p, '#look'));
+    ok('no claim to green only after a look at the real colors', !/green only/.test(await text(p, '#result')), await text(p, '#result'));
   },
   async 'proportions stay secret until switched on'({ open, ok, shot, ready }) {
     await Promise.all([['ch', 1], ['gb', 0.5], ['np', 885 / 726], ['qa', 11 / 28], ['be', 13 / 15]].map(async ([t, real]) => {
@@ -258,7 +348,7 @@ const scenarios = {
     await p.setRequestInterception(true);
     p.on('request', async r => { if (/\/f\/jp\.svg/.test(r.url())) await held; r.continue(); });
     await type(p, 'Japan'); await wait(100);
-    await p.click('#shape'); await p.click('#set [data-look=green]'); await wait(200);
+    await p.click('#shape'); await p.click('#look [data-look=green]'); await wait(200);
     ok('nothing changes until it has loaded', await p.$$eval('.gb', x => x.length) === 1);
     let_go(); await ready(p, 2); await p.waitForFunction(() => { const b = document.querySelector('#flag').getBoundingClientRect(); return Math.abs(b.height / b.width - 1) < 0.01; }, { timeout: 5000 });
     ok('then the guess counts, at the true shape and in green', (await state(p)).free.g.join() === 'fr,jp' && (await inks(p, '#cv')).other === 0 && await p.$$eval('.map canvas', x => x.length) === 2);
@@ -276,6 +366,7 @@ const scenarios = {
     ok('found ones marked', await p.$$eval('.ac.got', x => x.map(e => e.dataset.info).join()) === 'br');
     await shot(p, 'atlas');
     await p.select('#af', 'y'); ok('filter by found', await p.$$eval('.ac', x => x.length) === 1); await p.select('#af', '');
+    await p.type('#aq', 'ro'); await wait(100); ok('best match first', await p.$eval('.ac', x => x.dataset.info) === 'ro'); await p.$eval('#aq', e => { e.value = ''; });
     await p.type('#aq', 'guinea'); await wait(100); ok('search', await p.$$eval('.ac', x => x.length) >= 4);
     await p.click('[data-info=gq]'); await wait(300);
     ok('details', /Ciudad de la Paz/.test(await text(p, '#infoBody')) && await p.$$eval('#infoBody .sigs svg', x => x.length) === 16);
@@ -286,9 +377,7 @@ const scenarios = {
     ok('stats', /1 of 250 flags/.test(await text(p, '#statsBody')));
     await shot(p, 'stats');
   },
-  'layout on phones': t => layout(t, [[320, 568], [360, 640], [390, 700], [430, 800]]),
-  'layout on tablets': t => layout(t, [[699, 900], [700, 900], [844, 390]]),
-  'layout on computers': t => layout(t, [[1024, 768], [1440, 900], [1920, 1080]]),
+  ...Object.fromEntries([[320, 568], [360, 640], [390, 700], [430, 800], [699, 900], [700, 900], [844, 390], [1024, 768], [1280, 800], [1440, 900], [1920, 1080]].map(([w, h]) => [`layout at ${w}px`, t => layout(t, w, h)])),
   async 'the order of daily flags has not changed'({ open, ok }) {
     const p = await open({}), codes = await p.evaluate(P => { const a = P.filter(p => p.k === 'c').map(p => p.c).sort(), r = HoistScene.rng(20261208); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }, P);
     const s = await state(p), print = crypto.createHash('sha256').update(codes.join()).digest('hex').slice(0, 16);
@@ -328,35 +417,35 @@ function clashes() {
   const parts = e => [...e.children].flatMap((c, i) => {
     const half = parseFloat(getComputedStyle(c).fontSize) * 0.38, g = document.createRange(), kind = c.className || c.id || c.tagName, edge = getComputedStyle(c).overflow === 'hidden' ? c.getBoundingClientRect() : { right: Infinity, bottom: Infinity }; // a long name is cut short
     g.selectNodeContents(c);
-    const box = c.querySelector('img,canvas,i') || c.matches('.bar,button,label,.seg') ? [c.querySelector('img,canvas') || c] : null;
+    const box = c.querySelector('img,canvas,i') || c.matches('.bar,button,label,input,select,.seg') ? [c.querySelector('img,canvas') || c] : null;
     const rs = box ? box.map(x => x.getBoundingClientRect()) : [...g.getClientRects()].map(r => ({ left: r.left, right: Math.min(r.right, edge.right), top: (r.top + r.bottom) / 2 - half, bottom: (r.top + r.bottom) / 2 + half })).filter(r => r.bottom <= edge.bottom + half);
     return rs.filter(r => r.right > r.left).map(r => ({ i, kind, l: r.left, r: r.right, t: r.top, b: r.bottom }));
   });
-  for (const e of document.querySelectorAll('.gb,.tools')) {
+  for (const e of document.querySelectorAll('.gb,.do,#tools,#set,.opt,.opts')) {
     const m = e.getBoundingClientRect(), b = parts(e);
     if (!m.width) continue;
     for (const x of b) {
-      if (x.l < m.left - 1 || x.r > m.right + 1 || x.t < m.top - 1 || x.b > m.bottom + 1) out.push(`${x.kind} sticks out of ${e.id || 'a guess'}`);
+      if (x.l < m.left - 1 || x.r > m.right + 1 || x.t < m.top - 1 || x.b > m.bottom + 1) out.push(`${x.kind} sticks out of ${e.id || e.className}`);
       for (const y of b) if (y.i > x.i && x.l < y.r - 1 && y.l < x.r - 1 && x.t < y.b - 1 && y.t < x.b - 1) out.push(`${x.kind} on ${y.kind}`);
     }
   }
   return [...new Set(out)];
 }
-async function layout({ open, ok, shot }, sizes) {
+async function layout({ open, ok, shot }, w, h) {
   const now = new Date(), day = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 11, 8)) / 864e5) + 1;
-  const p = await open({ state: { ...PLAYED, daily: { day, t: 'vc', g: ['fr', 'gb-sct', 'cf', 'nz'], h: 0, hs: [], end: '' }, free: { t: 'vc', g: ['fr', 'jp', 'br'], h: 2, hs: ['region', 'color:green'], end: 'won' } }, hash: '#free' });
+  const p = await open({ size: [w, h], state: { ...PLAYED, daily: { day, t: 'vc', g: ['fr', 'li', 'cf', 'io'], h: 0, hs: [], end: '' }, free: { t: 'vc', g: ['fr', 'jp', 'vc'], h: 2, hs: ['region', 'color:green'], end: 'won' } }, hash: '#free' });
   await p.evaluate(`window.clashes = ${clashes}`);
-  for (const [w, h] of sizes) {
-    await p.setViewport({ width: w, height: h }); await wait(150);
-    for (const hash of ['#daily', '#daily green', '#free', '#learn', '#atlas']) {
-      await p.evaluate(x => { location.hash = x.split(' ')[0]; }, hash); await wait(120);
-      if (hash.startsWith('#daily')) { await p.waitForFunction(() => document.querySelectorAll('.gb').length === 4 && !/Loading/.test(document.querySelector('#q').placeholder)); await p.click(`#set [data-look=${hash.endsWith('green') ? 'green' : 'real'}]`); await wait(120); await shot(p, `${hash.endsWith('green') ? 'green' : 'real'}-${w}`); }
-      const r = await p.evaluate(() => { const f = document.querySelector('#flag').getBoundingClientRect(), s = document.querySelector('#scene').getBoundingClientRect(); return { over: document.documentElement.scrollWidth - innerWidth, out: s.width ? Math.max(f.right - s.right, f.bottom - s.bottom, s.left - f.left) : 0, clash: clashes(), cut: [...document.querySelectorAll('.rh h2')].filter(e => { e.style.overflowWrap = 'normal'; const bad = e.scrollWidth > e.clientWidth + 1; e.style.overflowWrap = ''; return bad; }).length }; });
-      if (r.over > 0 || r.out > 0 || r.cut || r.clash.length) ok(`${w}px ${hash}`, false, JSON.stringify(r));
+  for (const hash of ['#free', '#daily', '#daily green', '#learn', '#atlas']) {
+    await p.evaluate(x => { location.hash = x.split(' ')[0]; }, hash); await wait(120);
+    if (hash.startsWith('#daily')) {
+      await p.waitForFunction(() => document.querySelectorAll('.gb').length === 4 && !/Loading/.test(document.querySelector('#q').placeholder));
+      await p.click(`#look [data-look=${hash.endsWith('green') ? 'green' : 'real'}]`); await p.click('#giveBtn'); await wait(120); // its longest wording
+      await shot(p, `${hash.endsWith('green') ? 'green' : 'real'}-${w}`);
     }
-    if (shots) { await p.evaluate(() => { location.hash = '#free'; }); await wait(1500); await shot(p, 'width-' + w); }
+    const r = await p.evaluate(() => { const f = document.querySelector('#flag').getBoundingClientRect(), s = document.querySelector('#scene').getBoundingClientRect(); return { over: document.documentElement.scrollWidth - innerWidth, out: s.width ? Math.max(f.right - s.right, f.bottom - s.bottom, s.left - f.left) : 0, clash: clashes(), cut: [...document.querySelectorAll('.rh h2,.nm')].filter(e => { e.style.overflowWrap = 'normal'; const bad = e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).overflow !== 'visible'; e.style.overflowWrap = ''; return bad; }).map(e => e.textContent).join() }; });
+    ok(`${hash}: no sideways scroll, no word cut in two, nothing overlapping, flag inside its scene`, r.over <= 0 && r.out <= 0 && !r.cut && !r.clash.length, JSON.stringify(r));
   }
-  ok('no sideways scroll, no word cut in two, nothing overlapping, flag always inside its scene', true);
+  if (shots) { await p.evaluate(() => { location.hash = '#free'; }); await wait(1500); await shot(p, 'width-' + w); }
 }
 
 const text = (p, s) => p.$eval(s, e => e.textContent);
@@ -391,15 +480,15 @@ async function run(name, fn) {
   const errors = [], lines = [], opened = [], t0 = Date.now();
   const ok = (what, pass, more) => { if (!pass) { failed++; lines.push(`    FAIL ${what}${more ? ': ' + more : ''}`); } else ok.n = (ok.n || 0) + 1; };
   const shot = (p, file) => shots ? p.screenshot({ path: path.join(shots, file + '.png'), captureBeyondViewport: false }) : null;
-  async function open({ phone, dark, state = PLAYED, hash = '', plain, noFonts }) {
-    const server = live ? null : await serve(site), c = live ? await browser.createBrowserContext() : browser, p = await c.newPage();
-    Object.assign(p, { server, base: live || server.url });
+  async function open({ phone, dark, size = [1280, 860], state = PLAYED, hash = '', plain, noFonts, from }) { // from: another tab beside this one
+    const server = live || from ? null : await serve(site), c = from ? from.home : live ? await browser.createBrowserContext() : browser, p = await c.newPage();
+    Object.assign(p, { server, home: c, base: from ? from.base : live || server.url });
     await (await p.createCDPSession()).send('Emulation.setFocusEmulationEnabled', { enabled: true }); // background tabs would pause animations
-    opened.push(live ? c : p, server);
+    opened.push(live ? !from && c : p, server);
     p.on('console', m => { if (['error', 'warning'].includes(m.type()) && !p.quiet) errors.push(m.text() + ' ' + (m.location().url || '')); });
     p.on('pageerror', e => errors.push(String(e)));
     await p.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }]);
-    await p.setViewport(phone ? { width: 390, height: 700, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: 1280, height: 860 });
+    await p.setViewport(phone ? { width: 390, height: 700, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { width: size[0], height: size[1] });
     await p.evaluateOnNewDocument(s => {
       if (s && !localStorage['hoist.v1']) localStorage['hoist.v1'] = JSON.stringify(s);
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } } });
@@ -420,8 +509,9 @@ async function run(name, fn) {
 (async () => {
   const t0 = Date.now();
   browser = await chrome();
-  const queue = Object.entries(scenarios).filter(([n]) => !only.length || only.some(o => n.includes(o)));
-  try { await Promise.all(Array.from({ length: 5 }, async () => { for (let s; (s = queue.shift());) await run(...s); })); }
+  const slow = ['daily: guess', 'first visit: practice', 'finding names', 'iPhone', 'look the same'], rank = ([n]) => slow.some(x => n.includes(x)) ? 0 : 1; // the long ones first, or they'd hold up the end
+  const queue = Object.entries(scenarios).filter(([n]) => !only.length || only.some(o => n.includes(o))).sort((a, b) => rank(a) - rank(b));
+  try { await Promise.all(Array.from({ length: Math.max(3, Math.min(8, require('os').cpus().length - 2)) }, async () => { for (let s; (s = queue.shift());) await run(...s); })); }
   finally { await browser.close(); }
   console.log(`${failed ? failed + ' problems' : 'all good'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   process.exit(failed ? 1 : 0);

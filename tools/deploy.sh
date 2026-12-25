@@ -6,7 +6,9 @@ set -eu
 cd "$(dirname "$0")/.."
 message=${1:?say what changed, for the commit message}
 node tools/stamp.cjs
+node tools/webkit.cjs & webkit=$! # Safari's engine, beside the checks in Chrome
 node tools/check.cjs
+wait $webkit
 git add -A
 git diff --cached --quiet || git commit -q -m "$message"
 git push -q origin main

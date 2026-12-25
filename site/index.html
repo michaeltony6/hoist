@@ -26,11 +26,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" crossorigin href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600;700&family=Saira+Stencil+One&display=swap">
-<link rel="preload" as="fetch" crossorigin href="places.json?v=b818558b">
-<link rel="stylesheet" href="style.css?v=b818558b">
-<script defer src="match.js?v=b818558b"></script>
-<script defer src="scene.js?v=b818558b"></script>
-<script defer src="game.js?v=b818558b"></script>
+<link rel="preload" as="fetch" crossorigin href="places.json?v=1c197176">
+<link rel="stylesheet" href="style.css?v=1c197176">
+<script defer src="match.js?v=1c197176"></script>
+<script defer src="scene.js?v=1c197176"></script>
+<script defer src="game.js?v=1c197176"></script>
 </head>
 <body>
 <header class="top">
@@ -53,7 +53,7 @@
       <h1 id="title">Name today’s flag</h1>
       <p class="sub"><span id="sub">Raising the flag…</span><span class="links" id="links"></span></p>
       <div class="opts" id="freeOpts" hidden>
-        <div class="seg" role="group" aria-label="Flags to draw from"><button type="button" data-pool="e">Famous</button><button type="button" data-pool="c">Countries</button><button type="button" data-pool="all">Everything</button></div>
+        <div class="seg" role="group" aria-label="Flags to draw from"><button type="button" data-pool="e">Famous</button><button type="button" data-pool="c">Countries</button><button type="button" data-pool="all">All<span class="more"> flags</span></button></div>
         <select id="region" aria-label="Region"><option value="All">All regions</option><option>Africa</option><option>Americas</option><option>Asia</option><option>Europe</option><option>Oceania</option></select>
       </div>
     </div>
@@ -74,14 +74,14 @@
         <button class="btn red go" type="submit">Guess</button>
       </form>
       <div class="know" id="know"></div>
-      <div class="tools" id="tools" hidden>
-        <button class="btn" id="hintBtn" type="button">Hint</button>
-        <button class="btn" id="giveBtn" type="button">Give up</button>
-        <span class="dist-opt" id="distOpt"><label class="check"><input type="checkbox" role="switch" id="geo"> Distance</label><button class="unit" id="unit" type="button"></button></span>
+      <div id="tools" hidden>
+        <div class="do"><button class="btn" id="hintBtn" type="button">Hint</button><button class="btn" id="giveBtn" type="button">Give up</button></div>
+        <div class="seg" id="look" role="group" aria-label="Show matches in"><button type="button" data-look="real">Real colors</button><button type="button" data-look="green">Green only</button></div>
       </div>
-      <div class="tools" id="set" hidden>
-        <div class="seg" role="group" aria-label="Show matches in"><button type="button" data-look="real">Real colors</button><button type="button" data-look="green">Green only</button></div>
-        <label class="check end"><input type="checkbox" role="switch" id="shape"> Proportions</label>
+      <div id="set" role="group" aria-label="Clues" hidden>
+        <div class="opt"><input type="checkbox" role="switch" id="geo"><label for="geo">Distance<small>How far off, and which way</small></label><button class="unit" id="unit" type="button"></button></div>
+        <div class="opt"><input type="checkbox" role="switch" id="shape"><label for="shape">Proportions<small>Hang the flag at its true shape</small></label></div>
+        <div class="opt"><input type="checkbox" role="switch" id="peek"><label for="peek">Flags in search<small>Show flags as you type</small></label></div>
       </div>
       <ul class="hints" id="hints" aria-label="Hints used"></ul>
       <div id="result" hidden></div>
@@ -103,10 +103,12 @@
   </section>
   <section class="how band" id="how" aria-labelledby="howh">
     <h2 id="howh">How Hoist plays</h2>
-    <div><h3>Guess any flag</h3><p>Type a country, territory or home nation. Every hidden flag hangs at the same shape, so the outline gives nothing away. For an extra clue, switch on Proportions and it hangs at its true shape.</p></div>
+    <div><h3>Guess any flag</h3><p>Type a country, territory or home nation, and pick it from the list. To play from memory, switch off Flags in search and the list shows only names.</p></div>
     <div><h3>Matching parts get colored in</h3><p>Wherever your flag has the same color in the same place, the hidden flag shows its real color. For a harder game, pick Green only: matching parts just turn green, and you work out the color from your own guess.</p></div>
     <div><h3>Read the blanks</h3><p>A part that stays gray tells you something too. Tap it, or point at it, to see which colors are ruled out there. Tap a guess in your list to see only what it matched.</p></div>
     <div><h3>Follow the arrow</h3><p>Each guess shows how far away the answer is and in which direction. Switch distance off to play without it.</p></div>
+    <div><h3>One shape for all</h3><p>Every hidden flag hangs at the same shape, so the outline gives nothing away. For an extra clue, switch on Proportions and it hangs at its true shape.</p></div>
+    <div><h3>Flags that look the same</h3><p>Chad’s flag looks just like Romania’s, and Indonesia’s just like Monaco’s. Either name counts, and finding one adds both to your atlas.</p></div>
     <div><h3>What counts as the same color</h3><p>Hoist measures how different two colors look to the eye, on a scale called CIEDE2000. Anything under 18 is a match.</p><div class="sw" id="sw"></div></div>
     <p class="small wide"><span id="poolNote"></span> <a href="#learn">Play the practice levels</a></p>
   </section>
