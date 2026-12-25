@@ -4,6 +4,8 @@
 const $ = s => document.querySelector(s), HM = window.HoistMatch, HS = window.HoistScene;
 const V = new URL(document.currentScript.src).search; // "?v=..." keeps every file on the same release
 const HOME = $('link[rel=canonical]').href;
+/* The lettering arrives in its own time, so a slow font server never holds up the game. */
+document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', crossOrigin: 'anonymous', href: $('link[as=style]').href }));
 const KEY = 'hoist.v1', LAUNCH = Date.UTC(2026, 11, 8), SIZE = 480, HINTS = ['region', 'color', 'capital', 'name'];
 const reduce = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(pointer: coarse)'), narrow = matchMedia('(max-width: 699px)');
 const FAMOUS = new Set('ar at au be br ca ch cl cn co cu cz de dk eg es et fi fr gb gh gr hu id ie il in it jm jp ke kr lb ma mx my ng nl no nz pe ph pk pl pt ro ru sa se sg th tr ua us uy vn za'.split(' '));
