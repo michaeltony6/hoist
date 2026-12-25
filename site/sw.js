@@ -1,5 +1,5 @@
 /* Keeps Hoist playable without a connection. tools/stamp.cjs writes the version, which changes with every release. */
-const V = 'e9c9de21', CACHE = 'hoist-' + V, Q = '?v=' + V;
+const V = 'a86ba4b7', CACHE = 'hoist-' + V, Q = '?v=' + V;
 const CORE = ['./', 'style.css' + Q, 'match.js' + Q, 'scene.js' + Q, 'game.js' + Q, 'places.json' + Q, 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));

@@ -223,6 +223,11 @@ const scenarios = {
     ok('same shuffle as at launch', print === '6e1c10f8a5e8107c', print);
     ok('today follows it', codes[(s.daily.day - 1) % codes.length] === s.daily.t);
   },
+  async 'plays even if the font server never answers'({ open, ok, ready }) {
+    const p = await open({ state: null, noFonts: true });
+    await p.click('[data-pick=fr]'); await ready(p, 1);
+    ok('the first level works in plain lettering', await match(p, 0) === 67);
+  },
   async 'a release is one matching set of files'({ open, ok }) {
     const p = await open({}), r = await p.evaluate(async () => {
       const page = await (await fetch('./')).text(), sw = await (await fetch('sw.js')).text(), v = [...page.matchAll(/\?v=(\w+)/g)].map(m => m[1]).concat(/const V = '(\w+)'/.exec(sw)[1]);
@@ -271,7 +276,7 @@ async function run(name, fn) {
   const errors = [], lines = [], opened = [], t0 = Date.now();
   const ok = (what, pass, more) => { if (!pass) { failed++; lines.push(`    FAIL ${what}${more ? ': ' + more : ''}`); } else ok.n = (ok.n || 0) + 1; };
   const shot = (p, file) => shots ? p.screenshot({ path: path.join(shots, file + '.png'), captureBeyondViewport: false }) : null;
-  async function open({ phone, dark, state = PLAYED, hash = '', plain }) {
+  async function open({ phone, dark, state = PLAYED, hash = '', plain, noFonts }) {
     const server = live ? null : await serve(site), c = live ? await browser.createBrowserContext() : browser, p = await c.newPage();
     Object.assign(p, { server, base: live || server.url });
     await (await p.createCDPSession()).send('Emulation.setFocusEmulationEnabled', { enabled: true }); // background tabs would pause animations
@@ -285,7 +290,8 @@ async function run(name, fn) {
       Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } } });
       Object.defineProperty(navigator, 'share', { value: async d => { window.copied = d.text; } });
     }, state);
-    await p.goto(p.base + hash);
+    if (noFonts) { await p.setRequestInterception(true); p.on('request', r => { if (!/googleapis|gstatic/.test(r.url())) r.continue(); }); }
+    await p.goto(p.base + hash, noFonts ? { waitUntil: 'domcontentloaded' } : {});
     if (plain) await p.waitForSelector('.ac'); else await p.waitForFunction(() => document.querySelector('#flag').style.width && !/Loading/.test(document.querySelector('#q').placeholder), { timeout: 15000 });
     return p;
   }
