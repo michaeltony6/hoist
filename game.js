@@ -20,7 +20,9 @@ const svgs = new Map();
 
 /* ---------- small helpers ---------- */
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bst\b\.?/g, 'saint').replace(/[^a-z0-9]+/g, ' ').trim();
+/* Names as they are compared: "The U.S." is us, "St. Kitts & Nevis" is saint kitts and nevis, "N Korea" is north korea. */
+const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\bst\b\.?/g, 'saint ').replace(/&/g, ' and ').replace(/\b([a-z])\.(?=[a-z]\b)/g, '$1')
+  .replace(/[^a-z0-9]+/g, ' ').trim().replace(/^the (?=.)/, '').replace(/^([ns]) (?=.)/, (m, d) => d === 'n' ? 'north ' : 'south ');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('s') ? 'es' : 's'}`;
 const src = c => 'f/' + c + '.svg' + V;
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -41,26 +43,30 @@ const swatch = (name, color) => `<span class="cs"><i style="background:${color}"
 /* ---------- saved progress ---------- */
 const blank = () => ({
   v: 1, learned: false, learn: null, geo: true, mi: /-(US|GB|LR)\b/i.test(navigator.language || ''), pool: 'e', region: 'All', recent: [],
-  look: 'real', shape: false, // matches in real colors or 'green'; true proportions as a clue
+  look: 'real', shape: false, peek: true, // matches in real colors or 'green'; true proportions as a clue; flags beside the names in the search
   daily: null, past: {}, free: null, dare: null, found: {},
   st: { d: { played: 0, won: 0, streak: 0, best: 0, lastWin: -9, pure: 0, dist: [0, 0, 0, 0, 0, 0, 0, 0] }, f: { won: 0, lost: 0, sum: 0 } }
 });
+let kept = null; // the save as this tab last read or wrote it
 function load() {
   const b = blank();
   let s = null;
-  try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* unreadable: start afresh */ }
+  try { kept = localStorage.getItem(KEY); s = JSON.parse(kept); } catch (e) { /* unreadable: start afresh */ }
   if (!s || s.v !== 1 || !s.st || !s.st.d || !Array.isArray(s.st.d.dist)) return b;
   const out = { ...b, ...s, st: { d: { ...b.st.d, ...s.st.d }, f: { ...b.st.f, ...s.st.f } } };
   if (!('learned' in s)) out.learned = true; // played before there were practice levels
   for (const g of [out.daily, out.free]) if (g && !g.hs) g.hs = ['region', 'capital', 'name'].slice(0, g.h);
   return out;
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* private mode: play on without saving */ } }
+function save() { const s = JSON.stringify(S); try { localStorage.setItem(KEY, s); kept = s; } catch (e) { /* private mode: play on without saving */ } }
 const cur = () => mode === 'past' ? S.past[pastDay] : S[mode];
-/* The practice levels always show real colors and give no proportions. */
+/* The practice levels always show real colors, give no proportions, and show flags in the search. */
 const green = () => S.look === 'green' && mode !== 'learn';
 const shaped = () => !!S.shape && mode !== 'learn';
-const game = (t, more) => ({ t, g: [], h: 0, hs: [], end: '', ...more });
+const peeks = () => !!S.peek || mode === 'learn';
+const game = (t, more) => ({ t, g: [], h: 0, hs: [], end: '', saw: [], ...more });
+/* Note a clue the game was played with. Games begun before this was kept have no list, and make no claim. */
+const saw = (g, clue, on) => { if (on && g.saw && !g.saw.includes(clue)) g.saw.push(clue); };
 
 /* ---------- which flag ---------- */
 const pool = (kind, region) => P.filter(p => !p.dup && (kind === 'all' || (p.k === 'c' && (kind === 'c' || FAMOUS.has(p.c)))) && (region === 'All' || p.r === region));
@@ -79,12 +85,17 @@ function ensureDaily() {
 function newFree() {
   let c = pool(S.pool, S.region).map(p => p.c);
   if (!c.length) c = pool('all', 'All').map(p => p.c);
-  const left = c.filter(x => !S.recent.includes(x)), from = left.length ? left : c, t = from[Math.floor(Math.random() * from.length)];
+  const left = c.filter(x => !S.recent.includes(x)), fresh = left.filter(x => !got(BY[x])); // mostly flags not found yet
+  const from = fresh.length && Math.random() < 0.7 ? fresh : left.length ? left : c, t = from[Math.floor(Math.random() * from.length)];
   S.recent = [t, ...S.recent].slice(0, Math.min(40, c.length - 1));
   S.free = game(t);
   save();
 }
+/* Flags that look the same count for each other, such as Chad and Romania: as a guess, and in the collection. */
 const solves = (c, t) => c === t || (BY[t].same || []).includes(c);
+const got = p => [p.c, ...(p.same || [])].map(c => S.found[c]).filter(Boolean).sort((a, b) => a - b)[0];
+const haul = () => P.filter(p => !p.dup && got(p)).length;
+const twinNote = (c, t) => c === t ? '' : ` You said ${BY[c].n}: same flag, so it counts.`;
 
 /* Challenge links carry the flag and the sender's score, scrambled so the link gives nothing away. */
 const MOD = 36 ** 5, MUL = 23456789, ADD = 7654321, INV = 55196477, ODD = ['gb-eng', 'gb-sct', 'gb-wls'];
@@ -344,16 +355,23 @@ async function guess(c) {
   if (my !== turn) return;
   g.g.push(c);
   if (S.geo) g.geo = 1;
+  saw(g, 'color', !green());
+  saw(g, 'flags', peeks());
   masks.push(m);
   focus = -1;
   busy = false;
   if (touch.matches) E.q.blur(); // close the keyboard to show the whole flag
-  if (mode !== 'learn') $('#say').textContent = solves(c, g.t) ? `${BY[g.t].n}. Found in ${plural(g.g.length, 'guess')}.` : `${BY[c].n}, ${pct(m.pct)}% match${S.geo ? clue(c, g.t) : ''}.`;
-  if (solves(c, g.t)) finish('won');
-  else { save(); if (m.pct > 0.99) toast(`${BY[c].n} looks almost the same, but it’s a different flag`); }
+  const won = solves(c, g.t);
+  if (mode !== 'learn') $('#say').textContent = won ? `${BY[g.t].n}. Found in ${plural(g.g.length, 'guess')}.${twinNote(c, g.t)}` : `${BY[c].n}, ${pct(m.pct)}% match${S.geo ? clue(c, g.t) : ''}.`;
+  if (won) finish('won');
+  else { save(); if (m.pct >= 0.96) toast('Very close. Only a small part of the flag is different.'); }
   drawBoard(prev);
   render();
   rehang();
+  if (won && mode === 'free' && !touch.matches) setTimeout(() => { // on a computer, Enter then brings the next flag
+    const b = E.res.querySelector('[data-act=next]');
+    if (b && document.activeElement === document.body) b.focus({ preventScroll: true });
+  }, 1200);
 }
 function finish(end) {
   const g = cur(), n = g.g.length, won = end === 'won', d = S.st.d, f = S.st.f;
@@ -430,10 +448,11 @@ const clue = (c, t) => { const to = geoOf(BY[c], BY[t]); return to ? `, answer $
 /* ---------- the panel ---------- */
 function facts(p) {
   const rows = [[p.k === 'o' ? 'Seat' : p.cap && p.cap.length > 1 ? 'Capitals' : 'Capital', (p.cap || []).join(', ')], ['Region', p.s || p.r], ['Status', p.st], ['Proportions', p.pr === 'pennant' ? 'Two stacked pennants' : p.pr || 'Irregular']];
-  const like = (p.like || []).filter(([c, v]) => BY[c] && v >= 40 && !solves(c, p.c) && !(p.dup && solves(c, p.dup))).slice(0, 3);
+  const chips = (label, list) => list.length ? `<div class="likes"><p>${label}</p><div class="chips">${list.map(([c, v]) => `<button class="chip" type="button" data-info="${esc(c)}">${thumb(c, 34, 24)}<span>${esc(BY[c].n)}${v ? ` <b>${Math.min(99, v)}%</b>` : ''}</span></button>`).join('')}</div></div>` : '';
   return `${p.o && p.o !== p.n ? `<p class="off">${esc(p.o)}</p>` : ''}<dl class="facts">${rows.filter(r => r[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`
     + (p.note ? `<p class="note">${esc(p.note)}</p>` : '')
-    + (like.length ? `<div class="likes"><p>Closest matches by color</p><div class="chips">${like.map(([c, v]) => `<button class="chip" type="button" data-info="${esc(c)}">${thumb(c, 34, 24)}<span>${esc(BY[c].n)} <b>${Math.min(99, v)}%</b></span></button>`).join('')}</div></div>` : '');
+    + chips('Counts as the same flag', (p.same || []).map(c => [c]))
+    + chips('Closest matches by color', (p.like || []).filter(([c, v]) => BY[c] && v >= 40 && !solves(c, p.c)).slice(0, 3));
 }
 const link = (act, text) => `<button class="lnk" type="button" data-act="${act}">${text}</button>`;
 function renderHead() {
@@ -441,7 +460,7 @@ function renderHead() {
   const [title, sub, links] = {
     daily: () => ['Name today’s flag', `Daily ${g.day} · ${dayText(g.day, narrow.matches)}`, link('past', 'Earlier flags') + link('learn', 'How to play')],
     past: () => ['Name an earlier flag', `Day ${g.day} · ${dayText(g.day, narrow.matches)}`, link('past', 'All days') + link('daily', 'Today’s flag')],
-    free: () => ['Name the flag on the mast', `Drawn from ${n} ${S.pool === 'e' ? 'famous flags' : S.pool === 'c' ? 'countries' : 'flags'}`, ''],
+    free: () => ['Name the flag on the mast', narrow.matches ? '' : `Drawn from ${n} ${S.pool === 'e' ? 'famous flags' : S.pool === 'c' ? 'countries' : 'flags'}`, ''], // a phone needs the room for the newest guess
     dare: () => ['Name your friend’s flag', g.by ? `Your friend needed ${plural(g.by, 'guess')}` : 'Your friend picked this one for you', link('daily', 'Today’s flag') + link('learn', 'How to play')],
     learn: () => ['Learn the ropes', `Practice level ${g.i + 1} of ${LEVELS.length}`, g.i === LEVELS.length - 1 && g.end ? '' : link('skip', 'Skip')]
   }[mode]();
@@ -470,10 +489,15 @@ function renderKnow() {
   const cs = [...n].filter(([, e]) => e.n > tot * 0.006).sort((a, b) => b[1].n - a[1].n).map(([k, e]) => swatch(k, hex([...e.c].sort((a, b) => b[1] - a[1])[0][0])));
   $('#know').innerHTML = (shaped() ? `<span>Shape <b>${p.pr === 'pennant' ? 'not a rectangle' : p.pr || 'irregular'}</b>, ${kin ? `like ${plural(kin, 'other flag')}` : 'the only one'}</span>` : '') + (cs.length && !green() ? `<span class="kc">Colors found ${cs.join('')}</span>` : '');
 }
+/* Hints used, and for a win the clues that were done without: said in the result and in what gets shared. */
+function asides(g) {
+  const bare = g.end === 'won' ? [g.saw && !g.saw.includes('color') && 'green only', !g.geo && 'no distance', g.saw && !g.saw.includes('flags') && 'no flags in search'] : [];
+  const all = [g.h && plural(g.h, 'hint'), ...bare].filter(Boolean);
+  return all.length ? ` (${all.join(', ')})` : '';
+}
 function renderResult() {
-  const g = cur(), p = BY[g.t], n = g.g.length, won = g.end === 'won', last = BY[g.g[n - 1]];
-  let line = won ? `Found in ${plural(n, 'guess')}${g.h ? ` with ${plural(g.h, 'hint')}` : ''}${g.geo ? '' : ', without distance'}.` : n ? `Shown after ${plural(n, 'guess')}.` : 'Shown without a guess.';
-  if (won && last.c !== g.t) line += ` ${last.n} flies the same flag.`;
+  const g = cur(), p = BY[g.t], n = g.g.length, won = g.end === 'won';
+  let line = won ? `Found in ${plural(n, 'guess')}${asides(g)}.${twinNote(g.g[n - 1], g.t)}` : n ? `Shown after ${plural(n, 'guess')}${asides(g)}.` : 'Shown without a guess.';
   if (won && mode === 'dare' && g.by) line += n < g.by ? ` You beat your friend’s ${g.by}.` : n === g.by ? ' Same as your friend.' : ` Your friend needed ${g.by}.`;
   const btn = (act, text, red) => `<button class="btn${red ? ' red' : ''}" type="button" data-act="${act}">${text}</button>`;
   const acts = {
@@ -501,21 +525,23 @@ function render() {
   if (learn) renderCoach(); else E.coach.innerHTML = '';
   $('#ask').hidden = done || !typed;
   $('#tools').hidden = done || !typed;
+  $('#look').hidden = learn;
   $('#set').hidden = done || learn;
   $('#know').hidden = done || !typed || busy;
   $('#how').hidden = learn;
   $('#ask .go').disabled = busy;
   E.q.placeholder = busy ? 'Loading the flag…' : g.g.length ? `Guess ${g.g.length + 1}` : 'Country or territory';
   $('#hintBtn').disabled = !left || busy;
-  $('#hintBtn').textContent = left ? `Hint (${left}${narrow.matches ? '' : ' left'})` : 'No hints left';
-  $('#giveBtn').hidden = $('#distOpt').hidden = learn;
+  $('#hintBtn').textContent = left ? `Hint (${left} left)` : 'No hints left';
+  $('#giveBtn').hidden = learn;
   $('#giveBtn').disabled = busy;
   $('#giveBtn').textContent = 'Give up';
   sure = 0; // a new guess takes back a half-made decision
   $('#geo').checked = S.geo;
   $('#shape').checked = S.shape;
+  $('#peek').checked = S.peek;
   markLook();
-  $('#unit').textContent = !S.mi ? 'km' : narrow.matches ? 'mi' : 'miles';
+  $('#unit').textContent = S.mi ? 'miles' : 'km';
   $('#unit').setAttribute('aria-label', `Distances in ${S.mi ? 'miles' : 'kilometers'}. Switch.`);
   $('#unit').hidden = !S.geo;
   $('#hints').innerHTML = g.hs.map(k => hintText(k, BY[g.t])).filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('');
@@ -535,9 +561,8 @@ function countdown() {
 function shareText() {
   const g = cur(), n = g.g.length, won = g.end === 'won';
   const squares = g.g.map((c, i) => solves(c, g.t) ? '🟩' : (v => v >= 75 ? '🟨' : v >= 50 ? '🟧' : v >= 25 ? '🟥' : '⬛')(masks[i] ? pct(masks[i].pct) : 0)).join('') + (won ? '' : '🏳️');
-  const extra = [g.h ? plural(g.h, 'hint') : '', won && !g.geo ? 'no distance' : ''].filter(Boolean).join(', ');
-  if (mode === 'daily' || mode === 'past') return `Hoist ${g.day}: ${won ? plural(n, 'guess') : 'gave up'}${extra ? ` (${extra})` : ''}\n${squares}\n${HOME}${mode === 'past' ? '#day-' + g.day : ''}`;
-  return `${won ? `I named this flag in ${plural(n, 'guess')}. Can you beat that?` : 'This flag beat me. Can you name it?'}\n${squares}\n${HOME}#c-${token(g.t, won ? n : 0)}`;
+  if (mode === 'daily' || mode === 'past') return `Hoist ${g.day}: ${won ? plural(n, 'guess') : 'gave up'}${asides(g)}\n${squares}\n${HOME}${mode === 'past' ? '#day-' + g.day : ''}`;
+  return `${won ? `I named this flag in ${plural(n, 'guess')}${asides(g)}. Can you beat that?` : 'This flag beat me. Can you name it?'}\n${squares}\n${HOME}#c-${token(g.t, won ? n : 0)}`;
 }
 async function send(text, box) {
   if (touch.matches && navigator.share) {
@@ -553,8 +578,9 @@ async function send(text, box) {
 }
 
 /* ---------- the guess box ---------- */
-function search(raw) {
-  const q = norm(raw), out = [];
+/* Places by how well a name fits what was typed: the whole name, its start, the start of a word, then anywhere in it. */
+function find(q) {
+  const out = [];
   if (!q) return out;
   for (const p of P) {
     let top = 0, alias = '';
@@ -564,8 +590,9 @@ function search(raw) {
     });
     if (top > 0) out.push({ p, s: top, alias });
   }
-  return (out.length || q.length < 4 ? out : near(q)).sort((a, b) => b.s - a.s || a.p.n.localeCompare(b.p.n)).slice(0, 8);
+  return (out.length || q.length < 4 ? out : near(q)).sort((a, b) => b.s - a.s || a.p.n.localeCompare(b.p.n));
 }
+const search = raw => find(norm(raw)).slice(0, 8);
 /* Names within a slip or two of what was typed. */
 function near(q) {
   const max = q.length < 6 ? 1 : q.length < 10 ? 2 : 3, out = [];
@@ -591,9 +618,11 @@ function slips(a, b) {
 }
 function drawList() {
   if (!opts.length) { E.list.hidden = true; E.list.innerHTML = ''; E.q.setAttribute('aria-expanded', 'false'); E.q.removeAttribute('aria-activedescendant'); return; }
-  const used = new Set(cur().g);
-  E.list.innerHTML = (opts[0].maybe ? '<li class="maybe" role="presentation">Did you mean</li>' : '')
-    + opts.map((o, i) => `<li id="o${i}" role="option" aria-selected="${i === sel}" data-c="${esc(o.p.c)}" class="${used.has(o.p.c) ? 'used' : ''}">${thumb(o.p.c, 44, 30)}<span>${esc(o.p.n)}${used.has(o.p.c) ? '<small>Already guessed</small>' : o.alias ? `<small>${esc(o.alias)}</small>` : ''}</span></li>`).join('');
+  const used = new Set(cur().g), row = (o, i) => {
+    const done = used.has(o.p.c), twin = (o.p.same || []).find(c => used.has(c)), more = done ? 'Already guessed' : twin ? `Same flag as ${BY[twin].n}` : o.alias;
+    return `<li id="o${i}" role="option" aria-selected="${i === sel}" data-c="${esc(o.p.c)}" class="${done ? 'used' : ''}">${peeks() ? thumb(o.p.c, 44, 30) : ''}<span>${esc(o.p.n)}${more ? `<small>${esc(more)}</small>` : ''}</span></li>`;
+  };
+  E.list.innerHTML = (opts[0].maybe ? '<li class="maybe" role="presentation">Did you mean</li>' : '') + opts.map(row).join('');
   E.list.hidden = false;
   E.q.setAttribute('aria-expanded', 'true');
   E.q.setAttribute('aria-activedescendant', 'o' + sel);
@@ -638,9 +667,9 @@ $('#hintBtn').addEventListener('click', takeHint);
 $('#giveBtn').addEventListener('click', e => {
   const g = cur();
   if (g.end || busy) return;
-  if (mode === 'daily' && Date.now() - sure > 5000) { // one stray tap shouldn't end a streak
+  if (mode !== 'free' && Date.now() - sure > 5000) { // one stray tap shouldn't end a streak, or a flag that comes only once
     sure = Date.now();
-    e.target.textContent = 'Tap again to give up';
+    e.target.innerHTML = 'Tap again<span class="sr"> to give up</span>';
     setTimeout(() => { if (Date.now() - sure >= 5000) e.target.textContent = 'Give up'; }, 5050);
     return;
   }
@@ -653,8 +682,11 @@ $('#giveBtn').addEventListener('click', e => {
 });
 $('#geo').addEventListener('change', e => { S.geo = e.target.checked; const g = cur(); if (S.geo && g.g.length) g.geo = 1; save(); render(); });
 $('#shape').addEventListener('change', e => { S.shape = e.target.checked; save(); rehang(); });
+$('#peek').addEventListener('change', e => { S.peek = e.target.checked; save(); if (!E.list.hidden) { drawList(); E.q.focus(); } }); // an open list stays open and changes at once
+$('#set').addEventListener('mousedown', e => { if (!E.list.hidden) e.preventDefault(); });
+document.querySelectorAll('.opt').forEach(o => { o.title = o.querySelector('small').textContent; }); // a wide panel has no room for the explanations
 const markLook = () => document.querySelectorAll('[data-look]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.look === S.look)));
-function setLook(k) { S.look = k; save(); markLook(); if (mode !== 'learn' && !busy) { drawBoard(null); render(); } }
+function setLook(k) { S.look = k; if (cur().g.length) saw(cur(), 'color', !green()); save(); markLook(); if (mode !== 'learn' && !busy) { drawBoard(null); render(); } }
 $('#unit').addEventListener('click', () => { S.mi = !S.mi; save(); render(); });
 document.querySelectorAll('[data-pool]').forEach(b => b.addEventListener('click', () => { S.pool = b.dataset.pool; newFree(); setBoard(); }));
 $('#region').addEventListener('change', e => { S.region = e.target.value; newFree(); setBoard(); });
@@ -683,12 +715,11 @@ document.addEventListener('click', e => {
 
 /* ---------- atlas and dialogs ---------- */
 const real = () => P.filter(p => !p.dup).length;
-const got = p => S.found[p.dup || p.c];
 function renderAtlas() {
   const q = norm($('#aq').value), r = $('#ar').value, k = $('#ak').value, f = $('#af').value;
-  const list = P.filter(p => (!r || p.r === r) && (!k || (k === 'x' ? p.k === 'o' || p.k === 'n' : p.k === k)) && (!f || (f === 'y') === !!got(p)) && (!q || IDX.get(p.c).some(([n]) => n.includes(q))));
+  const list = (q ? find(q).map(o => o.p) : P).filter(p => (!r || p.r === r) && (!k || (k === 'x' ? p.k === 'o' || p.k === 'n' : p.k === k)) && (!f || (f === 'y') === !!got(p)));
   $('#atitle').textContent = `Atlas of ${plural(list.length, 'flag')}`;
-  $('#anote').textContent = `You have found ${Object.keys(S.found).length} of ${real()} flags. Name one in any game to add it.`;
+  $('#anote').textContent = `You have found ${haul()} of ${real()} flags. Name one in any game to add it.`;
   $('#agrid').innerHTML = list.map(p => `<button class="ac${got(p) ? ' got' : ''}" type="button" data-info="${esc(p.c)}"><span class="afl">${thumb(p.c, 96, 68)}</span><span>${esc(p.n)}</span>${got(p) ? `<small>Found in ${got(p)}</small>` : ''}</button>`).join('') || '<p class="empty">No flags match.</p>';
 }
 ['#aq', '#ar', '#ak', '#af'].forEach(s => $(s).addEventListener('input', renderAtlas));
@@ -704,7 +735,7 @@ function openStats() {
   const d = S.st.d, f = S.st.f, streak = d.lastWin >= today() - 1 ? d.streak : 0, max = Math.max(1, ...d.dist), labels = ['1', '2', '3', '4', '5', '6', '7–9', '10+'];
   $('#statsBody').innerHTML = `<div class="nums"><div><b>${d.played}</b><span>Dailies played</span></div><div><b>${d.played ? Math.round(100 * d.won / d.played) : 0}%</b><span>Found</span></div><div><b>${streak}</b><span>Streak</span></div><div><b>${d.best}</b><span>Best streak</span></div></div>
     <h3>Guesses per daily flag</h3><div class="dist">${labels.map((l, i) => `<div class="dr"><span>${l}</span><span><i${d.dist[i] ? '' : ' class="z"'} style="width:${Math.max(2, d.dist[i] / max * 100)}%"></i></span><b>${d.dist[i]}</b></div>`).join('')}</div>
-    <h3>Collection</h3><p>${Object.keys(S.found).length} of ${real()} flags found${d.pure ? `, ${plural(d.pure, 'daily flag')} without distance` : ''}.</p>
+    <h3>Collection</h3><p>${haul()} of ${real()} flags found${d.pure ? `, ${plural(d.pure, 'daily flag')} without distance` : ''}.</p>
     <h3>Free play</h3><p>${plural(f.won, 'flag')} found, ${f.lost} given up${f.won ? `, ${(f.sum / f.won).toFixed(1)} guesses on average` : ''}.</p><p class="small">Kept in this browser only.</p>`;
   $('#statsDlg').showModal();
 }
@@ -756,18 +787,31 @@ function route() {
   else if (v === 'past') { if (!S.past[pastDay]) S.past[pastDay] = game(dailyCode(pastDay), { day: pastDay }); }
   else if (v === 'free') { if (!S.free || !BY[S.free.t]) newFree(); }
   else if (v === 'learn' && (!S.learn || !LEVELS[S.learn.i] || was !== 'learn' && S.learned)) S.learn = learnGame(0);
-  save();
+  const g = cur(), i = g.end ? -1 : g.g.findIndex(c => solves(c, g.t)); // saved before flags that look the same counted for each other
+  if (i >= 0) { g.g.length = i + 1; finish('won'); } else save();
   E.q.value = '';
   closeList();
   if (was !== v) scrollTo(0, 0);
   setBoard();
 }
 addEventListener('hashchange', route);
-setInterval(() => {
+/* At midnight move on to the new flag, unless a game is under way. */
+function tick() {
+  if (!S || document.hidden) return;
   countdown();
-  // at midnight move on to the new flag, unless a game is under way
-  if (S && mode === 'daily' && !E.play.hidden && S.daily.day !== today() && (S.daily.end || !S.daily.g.length)) route();
-}, 20000);
+  if (mode === 'daily' && !E.play.hidden && S.daily.day !== today() && (S.daily.end || !S.daily.g.length)) route();
+}
+setInterval(tick, 20000);
+/* Coming back to this tab: pick up what was played in another one, or this one would save over it. */
+function wake() {
+  if (!S || document.hidden) return;
+  let now = kept;
+  try { now = localStorage.getItem(KEY); } catch (e) { /* nothing is being saved */ }
+  if (now && now !== kept) { S = load(); route(); } else tick();
+}
+document.addEventListener('visibilitychange', wake);
+['focus', 'pageshow'].forEach(k => addEventListener(k, wake));
+narrow.addEventListener('change', () => { if (T && !busy && !E.play.hidden) render(); });
 
 /* Some privacy settings hand pages scrambled pixels. Then nothing would match, so say so instead. */
 function readable() {
